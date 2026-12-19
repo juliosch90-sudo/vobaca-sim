@@ -4,8 +4,36 @@ import { getManualSkillCardsInDeck } from '../../shared/engine/skillParser.js';
 import type { Card } from '../../shared/types/card.js';
 import type { BotDifficulty, DeckList, PlayerId } from '../../shared/types/game.js';
 import { useGameStore } from '../store/useGameStore';
+import {
+  useServerStats,
+  type ServerStatsStatus,
+} from '../hooks/useServerStats';
+import type { PublicServerStats } from '../services/onlineSocket';
 import { detectSchoolThemeFromDeck } from '../utils/schoolThemes';
 import { SchoolEmblem } from './SchoolEmblem';
+
+function formatPublicStatsSummary(
+  stats: PublicServerStats | null,
+  status: ServerStatsStatus
+): string {
+  if (!stats) {
+    if (status === 'waking' || status === 'loading') {
+      return 'Acordando servidor...';
+    }
+    return 'Status indisponível';
+  }
+
+  if (stats.connectedSockets === 0 && stats.activeRooms === 0) {
+    return 'Online agora: 0 · 0 salas abertas';
+  }
+
+  const waitingLabel =
+    stats.waitingRooms === 1 ? '1 sala aguardando' : `${stats.waitingRooms} salas aguardando`;
+  const playingLabel =
+    stats.playingRooms === 1 ? '1 partida' : `${stats.playingRooms} partidas`;
+
+  return `${stats.connectedSockets} online · ${playingLabel} (${stats.playersInRooms} jogando) · ${waitingLabel}`;
+}
 
 type LobbyMode = 'vs-bot' | 'local-2p' | 'online';
 
@@ -283,6 +311,12 @@ export function HomeLobbyView() {
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
+  const { stats: serverStats, status: serverStatsStatus } = useServerStats(true);
+  const statsSummaryText = formatPublicStatsSummary(
+    serverStats,
+    serverStatsStatus
+  );
+
   // Lazily connect Socket.IO only when Online tab is active (so Bot/Local work 100% offline!)
   useEffect(() => {
     if (lobbyMode === 'online') {
@@ -547,6 +581,35 @@ export function HomeLobbyView() {
                 <span className="font-display text-xs font-bold uppercase tracking-[0.2em] text-orange-300/90">
                   344 Cartas Automatizadas
                 </span>
+                <span
+                  data-testid="lobby-server-stats-badge"
+                  data-connected-sockets={serverStats?.connectedSockets ?? ''}
+                  data-active-rooms={serverStats?.activeRooms ?? ''}
+                  data-waiting-rooms={serverStats?.waitingRooms ?? ''}
+                  data-playing-rooms={serverStats?.playingRooms ?? ''}
+                  data-players-in-rooms={serverStats?.playersInRooms ?? ''}
+                  title="Estatísticas públicas em tempo real do servidor Online PvP"
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                    serverStats
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+                      : serverStatsStatus === 'waking' ||
+                          serverStatsStatus === 'loading'
+                        ? 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+                        : 'border-slate-700 bg-slate-900/80 text-slate-400'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      serverStats
+                        ? 'bg-emerald-400'
+                        : serverStatsStatus === 'waking' ||
+                            serverStatsStatus === 'loading'
+                          ? 'animate-pulse bg-amber-400'
+                          : 'bg-slate-500'
+                    }`}
+                  />
+                  <span>{statsSummaryText}</span>
+                </span>
               </div>
               <h2 className="font-display mt-1.5 text-3xl font-extrabold italic leading-none tracking-wide text-white sm:text-4xl">
                 <span className="text-orange-400">VOBACA!!</span> BREAK{' '}
@@ -629,6 +692,38 @@ export function HomeLobbyView() {
                   <p className="ml-1.5 mt-0.5 text-xs leading-relaxed text-slate-400">
                     {card.desc}
                   </p>
+                  {card.id === 'online' && (
+                    <div
+                      data-testid="mode-card-online-stats"
+                      className="ml-1.5 mt-2.5 flex items-center gap-1.5 border-t border-slate-800/80 pt-2 text-[11px] font-semibold"
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                          serverStats
+                            ? serverStats.connectedSockets > 0 ||
+                              serverStats.activeRooms > 0
+                              ? 'bg-emerald-400'
+                              : 'bg-sky-400'
+                            : serverStatsStatus === 'waking' ||
+                                serverStatsStatus === 'loading'
+                              ? 'animate-pulse bg-amber-400'
+                              : 'bg-slate-500'
+                        }`}
+                      />
+                      <span
+                        className={
+                          serverStats
+                            ? 'text-slate-200'
+                            : serverStatsStatus === 'waking' ||
+                                serverStatsStatus === 'loading'
+                              ? 'text-amber-200/90'
+                              : 'text-slate-500'
+                        }
+                      >
+                        {statsSummaryText}
+                      </span>
+                    </div>
+                  )}
                 </button>
               );
             })}
@@ -651,14 +746,32 @@ export function HomeLobbyView() {
                   ativo e reconexão automática.
                 </p>
               </div>
-              <div
-                data-testid="online-connection-badge"
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-extrabold ${connectionBadge.cls}`}
-              >
-                <span
-                  className={`inline-block h-2 w-2 rounded-full ${connectionBadge.dot}`}
-                />
-                <span>Servidor: {connectionBadge.label}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  data-testid="online-panel-stats"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-700/90 bg-slate-950/80 px-3 py-1 text-[11px] font-bold text-slate-200"
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      serverStats
+                        ? 'bg-emerald-400'
+                        : serverStatsStatus === 'waking' ||
+                            serverStatsStatus === 'loading'
+                          ? 'animate-pulse bg-amber-400'
+                          : 'bg-slate-500'
+                    }`}
+                  />
+                  <span>{statsSummaryText}</span>
+                </div>
+                <div
+                  data-testid="online-connection-badge"
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-extrabold ${connectionBadge.cls}`}
+                >
+                  <span
+                    className={`inline-block h-2 w-2 rounded-full ${connectionBadge.dot}`}
+                  />
+                  <span>Servidor: {connectionBadge.label}</span>
+                </div>
               </div>
             </div>
 

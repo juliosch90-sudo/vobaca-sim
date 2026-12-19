@@ -57,6 +57,14 @@ export interface OnlineRoom {
 }
 
 export type RoomBroadcastFn = (room: OnlineRoom) => void;
+export type StatsChangedFn = () => void;
+
+export interface RoomStatsSummary {
+  activeRooms: number;
+  waitingRooms: number;
+  playingRooms: number;
+  playersInRooms: number;
+}
 
 export class RoomManager {
   private readonly rooms = new Map<string, OnlineRoom>();
@@ -66,11 +74,17 @@ export class RoomManager {
   >();
   private readonly cardMap: Map<string, Card>;
   private readonly onRoomUpdated: RoomBroadcastFn;
+  private readonly onStatsChanged?: StatsChangedFn;
   private readonly cleanupInterval: NodeJS.Timeout;
 
-  constructor(cardMap: Map<string, Card>, onRoomUpdated: RoomBroadcastFn) {
+  constructor(
+    cardMap: Map<string, Card>,
+    onRoomUpdated: RoomBroadcastFn,
+    onStatsChanged?: StatsChangedFn
+  ) {
     this.cardMap = cardMap;
     this.onRoomUpdated = onRoomUpdated;
+    this.onStatsChanged = onStatsChanged;
 
     // Periodic GC for inactive/abandoned rooms (> 30 min)
     this.cleanupInterval = setInterval(() => {
@@ -79,8 +93,35 @@ export class RoomManager {
     this.cleanupInterval.unref();
   }
 
+  getRoomStatsSummary(): RoomStatsSummary {
+    let waitingRooms = 0;
+    let playingRooms = 0;
+    let playersInRooms = 0;
+
+    for (const room of this.rooms.values()) {
+      if (room.state === null) {
+        // Waiting room: only count as active/waiting while host is connected
+        if (room.seats.p1.connected) {
+          waitingRooms += 1;
+          playersInRooms += 1;
+        }
+      } else if (room.state.phase !== 'GAME_OVER') {
+        playingRooms += 1;
+        if (room.seats.p1.connected) playersInRooms += 1;
+        if (room.seats.p2?.connected) playersInRooms += 1;
+      }
+    }
+
+    return {
+      activeRooms: waitingRooms + playingRooms,
+      waitingRooms,
+      playingRooms,
+      playersInRooms,
+    };
+  }
+
   getActiveRoomCount(): number {
-    return this.rooms.size;
+    return this.getRoomStatsSummary().activeRooms;
   }
 
   getRoom(roomCode: string): OnlineRoom | undefined {
@@ -336,6 +377,7 @@ export class RoomManager {
       );
       latestRoom.lastActivityAt = Date.now();
       this.onRoomUpdated(latestRoom);
+      this.onStatsChanged?.();
     }, DISCONNECT_GRACE_MS);
 
     // Notify opponent immediately that this player disconnected
@@ -612,10 +654,15 @@ export class RoomManager {
 
   private cleanupInactiveRooms(): void {
     const now = Date.now();
+    let removed = false;
     for (const [code, room] of this.rooms.entries()) {
       if (now - room.lastActivityAt > ROOM_INACTIVE_TTL_MS) {
         this.deleteRoom(code);
+        removed = true;
       }
+    }
+    if (removed) {
+      this.onStatsChanged?.();
     }
   }
 

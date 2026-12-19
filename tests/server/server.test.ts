@@ -1,6 +1,10 @@
 import { io as ioc, type Socket } from 'socket.io-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createVobacaServer, type VobacaServerInstance } from '../../server/index.js';
+import {
+  createVobacaServer,
+  type PublicServerStats,
+  type VobacaServerInstance,
+} from '../../server/index.js';
 import { PREBUILT_DECKS } from '../../shared/data/prebuiltDecks.js';
 import type {
   ActionErrorPayload,
@@ -764,5 +768,233 @@ describe('Fase 2 — Servidor Online Autorizado, Fog of War, Zero Trust e Recone
     expect(room.state!.winner).toBe(serverSeat);
     assertStrictFogOfWar(s1, room.state!);
     assertStrictFogOfWar(s2, room.state!);
+  });
+
+  it('expõe GET /api/stats e stats:update (Socket.IO) com contagens precisas, CORS estrito e zero vazamento de dados privados', async () => {
+    const statsSrv = createVobacaServer({
+      serveStatic: false,
+      quiet: true,
+      allowedOrigins: ['https://vobaca.gt.tc'],
+      statsThrottleMs: 50,
+    });
+    const statsPort = await statsSrv.listen(0);
+    const statsBase = `http://127.0.0.1:${statsPort}`;
+    const ALLOWED_KEYS = [
+      'activeRooms',
+      'connectedSockets',
+      'playersInRooms',
+      'playingRooms',
+      'updatedAt',
+      'waitingRooms',
+    ];
+
+    const fetchStats = async (origin = 'https://vobaca.gt.tc') => {
+      const res = await fetch(`${statsBase}/api/stats`, {
+        headers: { Origin: origin },
+      });
+      const text = await res.text();
+      return { res, text, json: JSON.parse(text) as PublicServerStats };
+    };
+
+    const assertPrivacyAndShape = (
+      body: PublicServerStats,
+      rawText: string,
+      forbiddenStrings: string[] = []
+    ) => {
+      expect(Object.keys(body).sort()).toEqual(ALLOWED_KEYS);
+      expect(typeof body.connectedSockets).toBe('number');
+      expect(typeof body.activeRooms).toBe('number');
+      expect(typeof body.waitingRooms).toBe('number');
+      expect(typeof body.playingRooms).toBe('number');
+      expect(typeof body.playersInRooms).toBe('number');
+      expect(Number.isNaN(Date.parse(body.updatedAt))).toBe(false);
+      for (const secret of forbiddenStrings) {
+        expect(rawText).not.toContain(secret);
+      }
+    };
+
+    const waitForMatchingStats = (
+      socket: Socket,
+      predicate: (s: PublicServerStats) => boolean,
+      timeoutMs = 3000
+    ): Promise<PublicServerStats> =>
+      new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          socket.off('stats:update', onStats);
+          reject(new Error('Timeout aguardando stats:update esperado'));
+        }, timeoutMs);
+        const onStats = (data: PublicServerStats) => {
+          if (predicate(data)) {
+            clearTimeout(timer);
+            socket.off('stats:update', onStats);
+            resolve(data);
+          }
+        };
+        socket.on('stats:update', onStats);
+      });
+
+    try {
+      // 1. Valores zerados + Cache-Control: no-store + CORS estrito
+      const s0 = await fetchStats('https://vobaca.gt.tc');
+      expect(s0.res.status).toBe(200);
+      expect(s0.res.headers.get('cache-control')).toBe('no-store');
+      expect(s0.res.headers.get('access-control-allow-origin')).toBe(
+        'https://vobaca.gt.tc'
+      );
+      assertPrivacyAndShape(s0.json, s0.text);
+      expect(s0.json).toMatchObject({
+        connectedSockets: 0,
+        activeRooms: 0,
+        waitingRooms: 0,
+        playingRooms: 0,
+        playersInRooms: 0,
+      });
+
+      const blocked = await fetchStats('https://evil.example.com');
+      expect(blocked.res.headers.get('access-control-allow-origin')).toBeNull();
+
+      // 2. Cliente A conecta -> recebe snapshot inicial via stats:update
+      const sockA = ioc(statsBase, {
+        transports: ['websocket'],
+        forceNew: true,
+        reconnection: false,
+      });
+      const initialStatsP = waitForEvent<PublicServerStats>(
+        sockA,
+        'stats:update'
+      );
+      await waitForEvent<void>(sockA, 'connect');
+      const initialStats = await initialStatsP;
+      expect(initialStats.connectedSockets).toBe(1);
+      expect(initialStats.activeRooms).toBe(0);
+
+      // 3. Cliente A cria sala -> waitingRooms = 1, playersInRooms = 1, sem vazar código/apelido/deck
+      const waitingStatsP = waitForMatchingStats(
+        sockA,
+        (st) => st.waitingRooms === 1 && st.activeRooms === 1
+      );
+      const createdP = waitForEvent<{
+        roomCode: string;
+        sessionToken: string;
+        seat: PlayerId;
+      }>(sockA, 'room_created');
+      sockA.emit('create_room', {
+        nickname: 'SecretHinata99',
+        deck: toPayload(0),
+      });
+      const [created, waitingStats] = await Promise.all([
+        createdP,
+        waitingStatsP,
+      ]);
+      expect(waitingStats).toMatchObject({
+        connectedSockets: 1,
+        activeRooms: 1,
+        waitingRooms: 1,
+        playingRooms: 0,
+        playersInRooms: 1,
+      });
+
+      const sWaiting = await fetchStats();
+      assertPrivacyAndShape(sWaiting.json, sWaiting.text, [
+        created.roomCode,
+        'SecretHinata99',
+        'Karasuno',
+        '127.0.0.1',
+      ]);
+      expect(sWaiting.json).toMatchObject({
+        connectedSockets: 1,
+        activeRooms: 1,
+        waitingRooms: 1,
+        playingRooms: 0,
+        playersInRooms: 1,
+      });
+
+      // 4. Cliente B conecta e entra na sala -> playingRooms = 1, waitingRooms = 0, playersInRooms = 2
+      const sockB = await connectClient(statsBase);
+      const playingStatsP = waitForMatchingStats(
+        sockA,
+        (st) => st.playingRooms === 1 && st.waitingRooms === 0
+      );
+      sockB.emit('join_room', {
+        roomCode: created.roomCode,
+        nickname: 'SecretKenma88',
+        deck: toPayload(1),
+      });
+      const playingStats = await playingStatsP;
+      expect(playingStats).toMatchObject({
+        connectedSockets: 2,
+        activeRooms: 1,
+        waitingRooms: 0,
+        playingRooms: 1,
+        playersInRooms: 2,
+      });
+
+      const sPlaying = await fetchStats();
+      assertPrivacyAndShape(sPlaying.json, sPlaying.text, [
+        created.roomCode,
+        'SecretHinata99',
+        'SecretKenma88',
+        'Nekoma',
+      ]);
+      expect(sPlaying.json).toMatchObject({
+        connectedSockets: 2,
+        activeRooms: 1,
+        waitingRooms: 0,
+        playingRooms: 1,
+        playersInRooms: 2,
+      });
+
+      // 5. Desistência encerra partida -> playingRooms = 0, activeRooms = 0, playersInRooms = 0
+      const endedStatsP = waitForMatchingStats(
+        sockA,
+        (st) => st.playingRooms === 0 && st.activeRooms === 0
+      );
+      sockB.emit('game_action', { type: 'CONCEDE' });
+      const endedStats = await endedStatsP;
+      expect(endedStats).toMatchObject({
+        connectedSockets: 2,
+        activeRooms: 0,
+        waitingRooms: 0,
+        playingRooms: 0,
+        playersInRooms: 0,
+      });
+
+      // 6. Desconexão dos clientes -> tudo volta a 0
+      sockA.disconnect();
+      sockB.disconnect();
+      await new Promise((r) => setTimeout(r, 120));
+
+      const sAfterDisconnect = await fetchStats();
+      expect(sAfterDisconnect.json).toMatchObject({
+        connectedSockets: 0,
+        activeRooms: 0,
+        waitingRooms: 0,
+        playingRooms: 0,
+        playersInRooms: 0,
+      });
+
+      // 7. Host cria sala e desconecta sem cancelar -> waitingRooms volta para 0 (sem sala fantasma)
+      const sockGhost = await connectClient(statsBase);
+      const ghostCreatedP = waitForEvent<{ roomCode: string }>(
+        sockGhost,
+        'room_created'
+      );
+      sockGhost.emit('create_room', { nickname: 'GhostHost', deck: toPayload(0) });
+      await ghostCreatedP;
+      expect((await fetchStats()).json.waitingRooms).toBe(1);
+
+      sockGhost.disconnect();
+      await new Promise((r) => setTimeout(r, 120));
+      const sGhostAfter = await fetchStats();
+      expect(sGhostAfter.json).toMatchObject({
+        connectedSockets: 0,
+        activeRooms: 0,
+        waitingRooms: 0,
+        playingRooms: 0,
+        playersInRooms: 0,
+      });
+    } finally {
+      await statsSrv.close();
+    }
   });
 });

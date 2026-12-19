@@ -20,11 +20,21 @@ import {
   reconnectRoomSchema,
 } from './schemas.js';
 
+export interface PublicServerStats {
+  connectedSockets: number;
+  activeRooms: number;
+  waitingRooms: number;
+  playingRooms: number;
+  playersInRooms: number;
+  updatedAt: string;
+}
+
 export interface CreateServerOptions {
   allowedOrigins?: string[];
   host?: string;
   rateLimitMax?: number;
   rateLimitWindowMs?: number;
+  statsThrottleMs?: number;
   serveStatic?: boolean;
   quiet?: boolean;
 }
@@ -34,6 +44,7 @@ export interface VobacaServerInstance {
   httpServer: http.Server;
   io: SocketIOServer;
   roomManager: RoomManager;
+  getPublicStats: () => PublicServerStats;
   listen: (port: number, host?: string) => Promise<number>;
   close: () => Promise<void>;
 }
@@ -162,7 +173,49 @@ export function createVobacaServer(
     }
   }
 
-  const roomManager = new RoomManager(cardMap, broadcastRoomState);
+  const statsThrottleMs = options.statsThrottleMs ?? 1000;
+  let lastStatsBroadcastAt = 0;
+  let statsBroadcastTimer: NodeJS.Timeout | null = null;
+
+  const roomManager = new RoomManager(cardMap, broadcastRoomState, () => {
+    scheduleStatsBroadcast();
+  });
+
+  function getPublicStats(): PublicServerStats {
+    const roomStats = roomManager.getRoomStatsSummary();
+    return {
+      connectedSockets: io.engine.clientsCount,
+      activeRooms: roomStats.activeRooms,
+      waitingRooms: roomStats.waitingRooms,
+      playingRooms: roomStats.playingRooms,
+      playersInRooms: roomStats.playersInRooms,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  function scheduleStatsBroadcast(): void {
+    const now = Date.now();
+    const elapsed = now - lastStatsBroadcastAt;
+    if (elapsed >= statsThrottleMs) {
+      if (statsBroadcastTimer) {
+        clearTimeout(statsBroadcastTimer);
+        statsBroadcastTimer = null;
+      }
+      lastStatsBroadcastAt = now;
+      io.emit('stats:update', getPublicStats());
+      return;
+    }
+
+    if (!statsBroadcastTimer) {
+      const waitMs = Math.max(10, statsThrottleMs - elapsed);
+      statsBroadcastTimer = setTimeout(() => {
+        statsBroadcastTimer = null;
+        lastStatsBroadcastAt = Date.now();
+        io.emit('stats:update', getPublicStats());
+      }, waitMs);
+      statsBroadcastTimer.unref();
+    }
+  }
 
   function emitActionError(
     socketId: string,
@@ -181,6 +234,11 @@ export function createVobacaServer(
       status: 'ok',
       activeRooms: roomManager.getActiveRoomCount(),
     });
+  });
+
+  app.get('/api/stats', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json(getPublicStats());
   });
 
   if (options.serveStatic !== false) {
@@ -226,6 +284,10 @@ export function createVobacaServer(
   // SOCKET.IO ZERO-TRUST MULTIPLAYER HANDLERS
   // ==========================================================================
   io.on('connection', (socket) => {
+    // Send initial public stats snapshot immediately to the newly connected client
+    socket.emit('stats:update', getPublicStats());
+    scheduleStatsBroadcast();
+
     const guardRate = (): boolean => {
       if (!rateLimiter.allow(socket.id)) {
         emitActionError(
@@ -266,6 +328,7 @@ export function createVobacaServer(
         sessionToken: res.sessionToken,
         seat: res.seat,
       });
+      scheduleStatsBroadcast();
     });
 
     socket.on('cancel_room', (rawPayload: unknown) => {
@@ -287,6 +350,7 @@ export function createVobacaServer(
       }
       socket.leave(parsed.data.roomCode);
       socket.emit('room_cancelled', { roomCode: parsed.data.roomCode });
+      scheduleStatsBroadcast();
     });
 
     socket.on('join_room', (rawPayload: unknown) => {
@@ -320,6 +384,7 @@ export function createVobacaServer(
         seat: res.seat,
       });
       broadcastRoomState(res.room);
+      scheduleStatsBroadcast();
     });
 
     socket.on('reconnect_room', (rawPayload: unknown) => {
@@ -358,6 +423,7 @@ export function createVobacaServer(
         });
         broadcastRoomState(res.room);
       }
+      scheduleStatsBroadcast();
     });
 
     socket.on('game_action', (rawPayload: unknown) => {
@@ -395,11 +461,15 @@ export function createVobacaServer(
       }
 
       broadcastRoomState(res.room);
+      if (res.room.state?.phase === 'GAME_OVER') {
+        scheduleStatsBroadcast();
+      }
     });
 
     socket.on('disconnect', () => {
       rateLimiter.clear(socket.id);
       roomManager.handleDisconnect(socket.id);
+      scheduleStatsBroadcast();
     });
   });
 
@@ -422,13 +492,17 @@ export function createVobacaServer(
 
   const close = (): Promise<void> =>
     new Promise((resolve) => {
+      if (statsBroadcastTimer) {
+        clearTimeout(statsBroadcastTimer);
+        statsBroadcastTimer = null;
+      }
       roomManager.destroy();
       io.close(() => {
         httpServer.close(() => resolve());
       });
     });
 
-  return { app, httpServer, io, roomManager, listen, close };
+  return { app, httpServer, io, roomManager, getPublicStats, listen, close };
 }
 
 // Direct entry point detection (works with `node dist-server/server/index.js` & `tsx watch server/index.ts`)

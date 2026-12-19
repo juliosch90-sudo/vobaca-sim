@@ -9,6 +9,15 @@ import type {
   RoomStatePayload,
 } from '../../shared/types/game.js';
 
+export interface PublicServerStats {
+  connectedSockets: number;
+  activeRooms: number;
+  waitingRooms: number;
+  playingRooms: number;
+  playersInRooms: number;
+  updatedAt: string;
+}
+
 export type OnlineConnectionStatus =
   | 'idle'
   | 'connecting'
@@ -29,11 +38,23 @@ export interface OnlineSocketHandlers {
 class OnlineSocketClient {
   private socket: Socket | null = null;
   private handlers: OnlineSocketHandlers | null = null;
+  private latestStats: PublicServerStats | null = null;
+  private readonly statsListeners = new Set<(stats: PublicServerStats) => void>();
 
-  private getServerUrl(): string {
+  getServerUrl(): string {
     const envUrl = (import.meta.env.VITE_SERVER_URL as string | undefined)?.trim();
-    if (envUrl) return envUrl;
+    if (envUrl) return envUrl.replace(/\/+$/, '');
     return window.location.origin;
+  }
+
+  subscribeStats(listener: (stats: PublicServerStats) => void): () => void {
+    this.statsListeners.add(listener);
+    if (this.latestStats) {
+      listener(this.latestStats);
+    }
+    return () => {
+      this.statsListeners.delete(listener);
+    };
   }
 
   connect(handlers: OnlineSocketHandlers): Socket {
@@ -101,6 +122,11 @@ class OnlineSocketClient {
 
     socket.on('action_error', (payload: ActionErrorPayload) => {
       this.handlers?.onActionError(payload);
+    });
+
+    socket.on('stats:update', (payload: PublicServerStats) => {
+      this.latestStats = payload;
+      this.statsListeners.forEach((listener) => listener(payload));
     });
 
     this.socket = socket;
