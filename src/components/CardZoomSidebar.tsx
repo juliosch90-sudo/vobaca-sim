@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
 import type { Card } from '../types/card';
 import type { RallyLogEntry } from '../types/game';
@@ -15,12 +15,12 @@ function StatCell({
   accent?: string;
 }) {
   return (
-    <div className="flex flex-col items-center rounded-lg border border-slate-800 bg-slate-950/80 py-1.5">
-      <span className="text-[10px] font-bold tracking-wider text-slate-400">
+    <div className="flex flex-col items-center rounded border border-slate-800/90 bg-slate-950/90 py-1">
+      <span className="font-display text-[10px] font-bold tracking-wider text-slate-400">
         {label}
       </span>
       <span
-        className={`text-sm font-extrabold ${value !== null ? (accent ?? 'text-orange-400') : 'text-slate-600'}`}
+        className={`font-display text-base font-extrabold leading-tight ${value !== null ? (accent ?? 'text-orange-400') : 'text-slate-600'}`}
       >
         {value ?? '-'}
       </span>
@@ -30,7 +30,9 @@ function StatCell({
 
 function FormattedSkillText({ text }: { text: string }) {
   if (!text) {
-    return <span className="italic text-slate-500">Sem texto de habilidade.</span>;
+    return (
+      <span className="italic text-slate-500">Sem texto de habilidade.</span>
+    );
   }
   const parts = text.split(/(\[[^\]]+\])/g);
   return (
@@ -60,7 +62,19 @@ export function CardZoomSidebar({ showLog = false }: { showLog?: boolean }) {
   const openZoomModal = useGameStore((s) => s.openZoomModal);
   const logs = useGameStore((s) => s.game?.logs ?? EMPTY_LOGS);
 
+  // Collapsed by default so the Card Inspector gets full prominence!
+  const [logExpanded, setLogExpanded] = useState(false);
+  const [lastSeenLogCount, setLastSeenLogCount] = useState(0);
+
   const activeCard: Card | null = hoveredCard ?? pinnedCard;
+
+  useEffect(() => {
+    if (logExpanded) {
+      setLastSeenLogCount(logs.length);
+    }
+  }, [logExpanded, logs.length]);
+
+  const unreadLogs = logExpanded ? 0 : Math.max(0, logs.length - lastSeenLogCount);
 
   // Keyboard shortcut: press "Z" to toggle enlarged Card Zoom Modal for inspected card
   useEffect(() => {
@@ -74,7 +88,12 @@ export function CardZoomSidebar({ showLog = false }: { showLog?: boolean }) {
       ) {
         return;
       }
-      if (e.key.toLowerCase() === 'z' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (
+        e.key.toLowerCase() === 'z' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
         if (zoomModalCard) {
           openZoomModal(null);
         } else if (activeCard) {
@@ -87,12 +106,13 @@ export function CardZoomSidebar({ showLog = false }: { showLog?: boolean }) {
   }, [activeCard, zoomModalCard, openZoomModal]);
 
   return (
-    <aside className="flex h-full w-full flex-col border-l border-slate-800 bg-slate-900/95 lg:w-80 xl:w-[340px]">
-      {/* Inspetor de Carta */}
-      <div className="flex flex-col border-b border-slate-800 p-3">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+    <aside className="flex h-full w-full flex-col border-l border-slate-800/90 bg-[#0c111b] lg:w-76 xl:w-[320px]">
+      {/* EXPANDED CARD INSPECTOR */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3">
+        <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+          <div className="flex items-center gap-2">
+            <span className="h-3.5 w-1 rounded-full bg-orange-500" />
+            <span className="font-display text-sm font-extrabold uppercase tracking-widest text-slate-200">
               Inspetor de Carta
             </span>
           </div>
@@ -103,7 +123,7 @@ export function CardZoomSidebar({ showLog = false }: { showLog?: boolean }) {
                 type="button"
                 data-testid="inspector-zoom-btn"
                 onClick={() => openZoomModal(activeCard)}
-                className="rounded bg-orange-500/20 px-2 py-0.5 text-[10px] font-extrabold text-orange-300 ring-1 ring-orange-500/40 hover:bg-orange-500/30"
+                className="rounded bg-orange-500/20 px-2 py-0.5 text-[10px] font-extrabold text-orange-300 ring-1 ring-orange-500/40 transition hover:bg-orange-500/35"
                 title="Abrir carta ampliada no centro (atalho Z)"
               >
                 🔍 Ampliar (Z)
@@ -122,52 +142,48 @@ export function CardZoomSidebar({ showLog = false }: { showLog?: boolean }) {
         </div>
 
         {activeCard ? (
-          <div className="flex flex-col gap-2.5">
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => openZoomModal(activeCard)}
-                title="Clique para ampliar no centro"
-                className="w-[126px] shrink-0 overflow-hidden rounded-lg border border-slate-700 bg-slate-950 shadow-lg transition hover:border-orange-400"
-              >
-                <img
-                  src={activeCard.localImage}
-                  alt={activeCard.name}
-                  className="aspect-[63/88] w-full object-cover"
-                />
-              </button>
+          <div className="flex min-h-0 flex-1 flex-col gap-2.5">
+            {/* Large, sharp official card artwork */}
+            <button
+              type="button"
+              onClick={() => openZoomModal(activeCard)}
+              title="Clique para ampliar no centro (ou pressione Z)"
+              className="group relative mx-auto w-full max-w-[238px] shrink-0 overflow-hidden rounded-xl border border-slate-700/90 bg-slate-950 shadow-[0_12px_28px_rgba(0,0,0,0.65)] transition hover:border-orange-400"
+            >
+              <img
+                src={activeCard.localImage}
+                alt={activeCard.name}
+                className="aspect-[63/88] w-full object-cover"
+              />
+            </button>
 
-              <div className="flex min-w-0 flex-1 flex-col justify-between">
-                <div>
-                  <div className="flex flex-wrap gap-1 text-[10px] font-bold">
-                    <span className="rounded bg-orange-500/20 px-1.5 py-0.5 text-orange-300">
-                      {activeCard.id}
-                    </span>
-                    <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-amber-300">
-                      {activeCard.rarity}
-                    </span>
-                    <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-sky-300">
-                      {activeCard.cardType}
-                    </span>
-                  </div>
-                  <h3 className="mt-1.5 text-sm font-extrabold leading-tight text-white">
-                    {activeCard.name}
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-400">
-                    {[
-                      activeCard.affiliation ?? activeCard.school,
-                      activeCard.position,
-                    ]
-                      .filter(Boolean)
-                      .join(' • ') || '—'}
-                  </p>
-                  <p className="mt-1 text-[10px] text-slate-500">
-                    {activeCard.set}
-                  </p>
-                </div>
+            {/* Identity & Metadata */}
+            <div>
+              <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold">
+                <span className="rounded bg-orange-500/20 px-1.5 py-0.5 text-orange-300 ring-1 ring-orange-500/30">
+                  {activeCard.id}
+                </span>
+                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">
+                  {activeCard.rarity}
+                </span>
+                <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">
+                  {activeCard.cardType}
+                </span>
               </div>
+              <h3 className="font-display mt-1.5 text-xl font-extrabold leading-tight tracking-wide text-white">
+                {activeCard.name}
+              </h3>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                {[
+                  activeCard.affiliation ?? activeCard.school,
+                  activeCard.position,
+                ]
+                  .filter(Boolean)
+                  .join(' • ') || activeCard.set}
+              </p>
             </div>
 
+            {/* 5 Condensed Stat Cells */}
             <div className="grid grid-cols-5 gap-1">
               <StatCell
                 label="SRV"
@@ -196,7 +212,8 @@ export function CardZoomSidebar({ showLog = false }: { showLog?: boolean }) {
               />
             </div>
 
-            <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950/80 p-2.5 text-xs leading-relaxed text-slate-200">
+            {/* Official English Skill Text */}
+            <div className="min-h-[76px] flex-1 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950/85 p-2.5 text-xs leading-relaxed text-slate-200">
               <div className="whitespace-pre-line">
                 <FormattedSkillText text={activeCard.skillText} />
               </div>
@@ -208,69 +225,123 @@ export function CardZoomSidebar({ showLog = false }: { showLog?: boolean }) {
             </div>
           </div>
         ) : (
-          <div className="flex h-52 flex-col items-center justify-center rounded-xl border border-dashed border-slate-800 bg-slate-950/40 px-4 text-center text-xs text-slate-500">
-            <span className="text-2xl opacity-60">🏐</span>
-            <p className="mt-2 font-medium text-slate-400">
+          <div className="bg-halftone flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-800/90 bg-slate-950/50 px-5 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-full border border-orange-500/30 bg-orange-500/10 text-2xl shadow-inner">
+              🏐
+            </div>
+            <p className="font-display mt-3 text-base font-bold uppercase tracking-wider text-slate-300">
               Passe o mouse sobre uma carta
             </p>
-            <p className="mt-1 text-[11px]">
-              Clique com o botão direito ou pressione <kbd className="rounded bg-slate-800 px-1 text-slate-200">Z</kbd> para ampliar no centro.
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+              A arte em alta resolução e os atributos aparecem aqui. Clique com o
+              botão direito ou pressione{' '}
+              <kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] font-bold text-slate-200">
+                Z
+              </kbd>{' '}
+              para ampliar no centro.
             </p>
           </div>
         )}
       </div>
 
-      {/* Log de Partida (Battle Log) */}
+      {/* COLLAPSIBLE MATCH LOG FOOTER (collapsed by default!) */}
       {showLog && (
-        <div className="flex min-h-0 flex-1 flex-col p-3">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Log de Partida
-            </span>
-            <span className="text-[10px] text-slate-500">
-              {logs.length} registros
-            </span>
-          </div>
-          <div className="flex-1 space-y-1.5 overflow-y-auto pr-1">
-            {logs.map((entry) => {
-              const isEffect =
-                entry.message.startsWith('[Efeito]') ||
-                entry.message.startsWith('[Busca]') ||
-                entry.message.startsWith('[Escolha]') ||
-                entry.message.startsWith('[Custo]') ||
-                entry.message.startsWith('[Mão]') ||
-                entry.message.startsWith('[Descarte]') ||
-                entry.message.startsWith('[Eventos]');
-              const isManual =
-                entry.message.startsWith('[Ajuste Manual]') ||
-                entry.message.startsWith('[Fallback Manual]');
+        <div className="shrink-0 border-t border-slate-800/90 bg-[#0a0f18]">
+          <button
+            type="button"
+            data-testid="battle-log-toggle"
+            aria-expanded={logExpanded}
+            onClick={() => setLogExpanded((v) => !v)}
+            className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition hover:bg-slate-800/50"
+          >
+            <div className="flex items-center gap-2">
+              <span className="font-display text-xs font-extrabold uppercase tracking-widest text-slate-300">
+                Log de Partida
+              </span>
+              {unreadLogs > 0 && !logExpanded && (
+                <span className="h-2 w-2 animate-pulse rounded-full bg-orange-400" />
+              )}
+            </div>
 
-              return (
-                <div
-                  key={entry.id}
-                  className={`rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug ${
-                    isManual
-                      ? 'border-amber-500/40 bg-amber-950/30 text-amber-100'
-                      : isEffect
-                        ? 'border-emerald-500/35 bg-emerald-950/25 text-emerald-100'
-                        : entry.actor === 'system'
-                          ? 'border-slate-800 bg-slate-950/60 text-slate-300'
-                          : entry.actor === 'p1'
-                            ? 'border-orange-500/25 bg-orange-950/20 text-orange-100'
-                            : 'border-rose-500/25 bg-rose-950/20 text-rose-100'
-                  }`}
-                >
-                  <div className="mb-0.5 flex items-center justify-between text-[10px] opacity-70">
-                    <span className="font-bold">
-                      Set {entry.setNumber} · {entry.phase}
-                    </span>
-                    <span>{entry.timestamp}</span>
-                  </div>
-                  <p>{entry.message}</p>
-                </div>
-              );
-            })}
-          </div>
+            <div className="flex items-center gap-2">
+              <span
+                data-testid="battle-log-badge"
+                className={`font-display rounded px-2 py-0.5 text-xs font-extrabold leading-none ${
+                  unreadLogs > 0
+                    ? 'bg-orange-500/25 text-orange-300 ring-1 ring-orange-500/50'
+                    : 'bg-slate-800 text-slate-300'
+                }`}
+              >
+                {logs.length}
+              </span>
+              <svg
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                className={`h-4 w-4 text-slate-400 transition-transform duration-150 ${
+                  logExpanded ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            </div>
+          </button>
+
+          {logExpanded && (
+            <div
+              data-testid="battle-log-drawer"
+              className="max-h-60 space-y-1.5 overflow-y-auto border-t border-slate-800/80 px-3 py-2.5"
+            >
+              {logs.length === 0 ? (
+                <p className="py-4 text-center text-[11px] text-slate-500">
+                  Nenhum registro ainda.
+                </p>
+              ) : (
+                logs.map((entry) => {
+                  const isEffect =
+                    entry.message.startsWith('[Efeito]') ||
+                    entry.message.startsWith('[Busca]') ||
+                    entry.message.startsWith('[Escolha]') ||
+                    entry.message.startsWith('[Custo]') ||
+                    entry.message.startsWith('[Mão]') ||
+                    entry.message.startsWith('[Descarte]') ||
+                    entry.message.startsWith('[Eventos]');
+                  const isManual =
+                    entry.message.startsWith('[Ajuste Manual]') ||
+                    entry.message.startsWith('[Fallback Manual]');
+
+                  return (
+                    <div
+                      key={entry.id}
+                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug ${
+                        isManual
+                          ? 'border-amber-500/40 bg-amber-950/30 text-amber-100'
+                          : isEffect
+                            ? 'border-emerald-500/35 bg-emerald-950/25 text-emerald-100'
+                            : entry.actor === 'system'
+                              ? 'border-slate-800 bg-slate-950/60 text-slate-300'
+                              : entry.actor === 'p1'
+                                ? 'border-orange-500/25 bg-orange-950/20 text-orange-100'
+                                : 'border-rose-500/25 bg-rose-950/20 text-rose-100'
+                      }`}
+                    >
+                      <div className="mb-0.5 flex items-center justify-between text-[10px] opacity-70">
+                        <span className="font-bold">
+                          Set {entry.setNumber} · {entry.phase}
+                        </span>
+                        <span>{entry.timestamp}</span>
+                      </div>
+                      <p>{entry.message}</p>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
         </div>
       )}
     </aside>

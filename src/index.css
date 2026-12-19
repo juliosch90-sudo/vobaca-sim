@@ -1,1 +1,237 @@
 @import "tailwindcss";
+
+@layer base {
+  body {
+    font-family:
+      'Inter',
+      -apple-system,
+      BlinkMacSystemFont,
+      'Segoe UI',
+      Roboto,
+      sans-serif;
+  }
+}
+
+/* Condensed sports display typography */
+.font-display {
+  font-family:
+    'Barlow Condensed',
+    'Arial Narrow',
+    'Impact',
+    sans-serif;
+}
+
+/* Subtle manga halftone dot screen */
+.bg-halftone {
+  background-image: radial-gradient(
+    rgba(255, 255, 255, 0.055) 1px,
+    transparent 1px
+  );
+  background-size: 10px 10px;
+}
+
+.bg-halftone-orange {
+  background-image: radial-gradient(
+    rgba(249, 115, 22, 0.12) 1.1px,
+    transparent 1.1px
+  );
+  background-size: 9px 9px;
+}
+
+/* Warm darkened Japanese gym hardwood floor texture (low visual noise) */
+.bg-gym-wood {
+  background-color: #2c1c10;
+  background-image:
+    radial-gradient(
+      ellipse 80% 65% at 50% 50%,
+      rgba(217, 134, 54, 0.24) 0%,
+      rgba(92, 51, 22, 0.16) 52%,
+      rgba(15, 10, 8, 0.72) 100%
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 198, 130, 0.045) 0px,
+      rgba(255, 198, 130, 0.045) 34px,
+      rgba(0, 0, 0, 0.14) 34px,
+      rgba(0, 0, 0, 0.14) 35px,
+      rgba(180, 105, 42, 0.05) 35px,
+      rgba(180, 105, 42, 0.05) 70px,
+      rgba(0, 0, 0, 0.12) 70px,
+      rgba(0, 0, 0, 0.12) 71px
+    ),
+    repeating-linear-gradient(
+      180deg,
+      rgba(255, 215, 165, 0.02) 0px,
+      rgba(255, 215, 165, 0.02) 96px,
+      rgba(0, 0, 0, 0.08) 96px,
+      rgba(0, 0, 0, 0.08) 97px
+    );
+}
+
+/* Sport diagonal cuts */
+.clip-slant-r {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+}
+
+.clip-slant-l {
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.clip-slant-both {
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+.clip-trapezoid-down {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 14px 100%);
+}
+
+/* Flip scoreboard digit plate with horizontal crease */
+.flip-plate {
+  position: relative;
+  background: linear-gradient(
+    180deg,
+    #1e2533 0%,
+    #151b26 49%,
+    #0a0e16 50%,
+    #161d29 51%,
+    #101621 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.6),
+    0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
+.flip-plate::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1.5px;
+  background: rgba(2, 6, 23, 0.85);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+
+/* Lightweight Anime Keyframes */
+@keyframes zoneGlowPulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px var(--zone-glow-ring, rgba(249, 115, 22, 0.7)),
+      0 0 14px var(--zone-glow-color, rgba(249, 115, 22, 0.35)),
+      inset 0 0 16px var(--zone-glow-inset, rgba(249, 115, 22, 0.18));
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px var(--zone-glow-ring, rgba(249, 115, 22, 0.95)),
+      0 0 24px var(--zone-glow-color, rgba(249, 115, 22, 0.6)),
+      inset 0 0 22px var(--zone-glow-inset, rgba(249, 115, 22, 0.28));
+  }
+}
+
+.court-zone-active {
+  animation: zoneGlowPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes calloutSlash {
+  0% {
+    opacity: 0;
+    transform: translateX(-48px) skewX(-12deg) scale(0.92);
+  }
+  16% {
+    opacity: 1;
+    transform: translateX(0) skewX(-12deg) scale(1.03);
+  }
+  26% {
+    opacity: 1;
+    transform: translateX(0) skewX(-12deg) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translateX(4px) skewX(-12deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(44px) skewX(-12deg) scale(0.97);
+  }
+}
+
+.animate-callout-slash {
+  animation: calloutSlash 780ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes speedlinesFlash {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  18% {
+    opacity: 0.72;
+    transform: scale(1.02);
+  }
+  75% {
+    opacity: 0.45;
+    transform: scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.1);
+  }
+}
+
+.animate-speedlines {
+  animation: speedlinesFlash 780ms ease-out forwards;
+}
+
+@keyframes courtMicroShake {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-3px, 1.5px, 0);
+  }
+  45% {
+    transform: translate3d(3px, -1.5px, 0);
+  }
+  70% {
+    transform: translate3d(-2px, 1px, 0);
+  }
+  88% {
+    transform: translate3d(1.5px, -0.5px, 0);
+  }
+}
+
+.animate-micro-shake {
+  animation: courtMicroShake 260ms ease-out;
+}
+
+/* Custom sleek dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.5);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.45);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(249, 115, 22, 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .court-zone-active,
+  .animate-callout-slash,
+  .animate-speedlines,
+  .animate-micro-shake {
+    animation: none !important;
+  }
+}

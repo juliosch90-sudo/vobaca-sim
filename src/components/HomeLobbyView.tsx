@@ -4,6 +4,8 @@ import { getManualSkillCardsInDeck } from '../../shared/engine/skillParser.js';
 import type { Card } from '../../shared/types/card.js';
 import type { BotDifficulty, DeckList, PlayerId } from '../../shared/types/game.js';
 import { useGameStore } from '../store/useGameStore';
+import { detectSchoolThemeFromDeck } from '../utils/schoolThemes';
+import { SchoolEmblem } from './SchoolEmblem';
 
 type LobbyMode = 'vs-bot' | 'local-2p' | 'online';
 
@@ -94,17 +96,22 @@ function DeckSelectorColumn({
   testIdPrefix,
 }: DeckSelectorColumnProps) {
   return (
-    <div className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/75 p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-black text-white">{title}</h3>
-          <p className="text-[11px] text-slate-400">{subtitle}</p>
+    <div className="relative overflow-hidden rounded-2xl border border-slate-800/90 bg-[#0e1422]/90 p-4 shadow-xl backdrop-blur">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
+        <div className="flex items-center gap-2">
+          <span className="h-5 w-1 rounded-full bg-orange-500" />
+          <div>
+            <h3 className="font-display text-lg font-extrabold uppercase leading-none tracking-wide text-white">
+              {title}
+            </h3>
+            <p className="mt-0.5 text-[11px] text-slate-400">{subtitle}</p>
+          </div>
         </div>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => onEditDeck(selectedDeckId)}
-            className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-200 transition hover:border-orange-500/60 hover:text-orange-300"
+            className="rounded-lg border border-slate-700 bg-slate-800/90 px-2.5 py-1 text-[11px] font-bold text-slate-200 transition hover:border-orange-500/60 hover:text-orange-300"
           >
             Editar no Deckbuilder
           </button>
@@ -118,10 +125,11 @@ function DeckSelectorColumn({
         </div>
       </div>
 
-      <div className="grid max-h-[300px] gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+      <div className="grid max-h-[310px] gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
         {decks.map((deck) => {
           const val = validateDeck(deck.entries, cardMap);
           const { schoolLabel, coverImage } = getDeckSummaryMeta(deck, cardMap);
+          const theme = detectSchoolThemeFromDeck(deck, cardMap);
           const isSelected = deck.id === selectedDeckId;
 
           return (
@@ -130,52 +138,87 @@ function DeckSelectorColumn({
               type="button"
               data-testid={`${testIdPrefix}-deck-${deck.id}`}
               onClick={() => onSelectDeck(deck.id)}
-              className={`group flex items-center gap-3 rounded-xl border p-2.5 text-left transition ${
+              style={{
+                borderColor: isSelected ? theme.primary : undefined,
+                boxShadow: isSelected
+                  ? `0 0 0 1px ${theme.border}, 0 8px 24px ${theme.glow}`
+                  : undefined,
+              }}
+              className={`group relative flex items-center gap-3 overflow-hidden rounded-xl border p-2.5 text-left transition ${
                 isSelected
-                  ? 'border-orange-500 bg-orange-500/10 ring-1 ring-orange-500/50'
-                  : 'border-slate-800 bg-slate-950/70 hover:border-slate-600'
+                  ? 'bg-slate-900/95'
+                  : 'border-slate-800 bg-slate-950/80 hover:border-slate-600 hover:bg-slate-900/80'
               }`}
             >
-              <div className="h-14 w-10 shrink-0 overflow-hidden rounded-lg border border-slate-700 bg-slate-900">
+              {/* Diagonal school accent ribbon */}
+              <div
+                aria-hidden="true"
+                style={{ backgroundColor: theme.primary }}
+                className="clip-slant-r pointer-events-none absolute inset-y-0 left-0 w-2 opacity-90 transition group-hover:w-2.5"
+              />
+
+              {/* Subtle background school kanji watermark */}
+              <span
+                aria-hidden="true"
+                className="font-display pointer-events-none absolute -bottom-1 right-2 select-none text-3xl font-extrabold tracking-widest text-white/[0.045]"
+              >
+                {theme.kanji}
+              </span>
+
+              {/* Prominent Card Cover */}
+              <div className="relative ml-1.5 h-[68px] w-[49px] shrink-0 overflow-hidden rounded-lg border border-slate-700/90 bg-slate-900 shadow-md">
                 {coverImage ? (
                   <img
                     src={coverImage}
                     alt={deck.name}
-                    className="h-full w-full object-cover"
+                    className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
                   />
                 ) : (
-                  <div className="flex h-full w-full items-center justify-center text-sm opacity-40">
+                  <div className="flex h-full w-full items-center justify-center text-base opacity-40">
                     🏐
                   </div>
                 )}
               </div>
 
-              <div className="min-w-0 flex-1">
-                <span className="block truncate text-xs font-extrabold text-white">
-                  {deck.name}
-                </span>
+              <div className="relative min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <SchoolEmblem school={theme.key} className="h-4 w-4 shrink-0" />
+                  <span className="font-display truncate text-[15px] font-extrabold leading-tight tracking-wide text-white">
+                    {deck.name}
+                  </span>
+                </div>
 
-                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px]">
-                  <span className="rounded bg-slate-800 px-1.5 py-0.5 font-semibold text-slate-300">
-                    {schoolLabel}
+                {/* School motto & type */}
+                <div className="mt-1 flex items-center gap-1 text-[10px]">
+                  <span
+                    style={{
+                      backgroundColor: `${theme.primary}22`,
+                      color: theme.primary,
+                      borderColor: `${theme.primary}55`,
+                    }}
+                    title={`${theme.mottoJp} · ${theme.mottoPt}`}
+                    className="min-w-0 truncate rounded border px-1.5 py-0.5 font-bold"
+                  >
+                    {theme.mottoJp} · {theme.mottoPt}
                   </span>
                   <span
-                    className={`rounded px-1.5 py-0.5 font-bold ${
+                    className={`shrink-0 rounded px-1.5 py-0.5 font-bold ${
                       deck.isPrebuilt
                         ? 'bg-sky-500/15 text-sky-300'
                         : 'bg-fuchsia-500/15 text-fuchsia-300'
                     }`}
                   >
-                    {deck.isPrebuilt ? 'Pronto' : 'Personalizado'}
+                    {deck.isPrebuilt ? 'Pronto' : 'Custom'}
                   </span>
                 </div>
 
                 <div className="mt-1.5 flex items-center justify-between gap-1 text-[10px]">
-                  <span className="font-semibold text-slate-400">
-                    {val.totalCards}/{DECK_SIZE} • {val.eventCount} Eventos
+                  <span className="truncate font-semibold text-slate-400">
+                    {schoolLabel} · {val.totalCards}/{DECK_SIZE} •{' '}
+                    {val.eventCount} Eventos
                   </span>
                   <span
-                    className={`rounded px-1.5 py-0.5 font-black uppercase ${
+                    className={`shrink-0 rounded px-1.5 py-0.5 font-black uppercase ${
                       val.isValid
                         ? 'bg-emerald-500/20 text-emerald-300'
                         : 'bg-rose-500/20 text-rose-300'
@@ -355,21 +398,21 @@ export function HomeLobbyView() {
       id: 'vs-bot',
       icon: '🤖',
       title: 'vs Bot',
-      badge: 'Solo',
+      badge: 'SOLO',
       desc: 'Enfrente a IA (Fácil ou Normal) 100% offline no navegador.',
     },
     {
       id: 'local-2p',
       icon: '⚔️',
       title: 'Sandbox / Local (2 Jogadores)',
-      badge: '2 Lados',
+      badge: '2 LADOS',
       desc: 'Controle os dois lados na mesma tela com ajustes manuais liberados.',
     },
     {
       id: 'online',
       icon: '🌐',
       title: 'Online (PvP)',
-      badge: 'Servidor Oficial',
+      badge: 'SERVIDOR OFICIAL',
       desc: 'Partida PvP em tempo real com embaralhamento e regras 100% validados no servidor.',
     },
   ];
@@ -377,11 +420,73 @@ export function HomeLobbyView() {
   return (
     <div
       data-testid="home-lobby"
-      className="h-[calc(100vh-56px)] overflow-y-auto bg-gradient-to-b from-slate-950 via-slate-950 to-slate-900"
+      className="relative h-[calc(100vh-56px)] overflow-y-auto bg-[#080c15]"
     >
-      <div className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-6">
+      {/* Subtle Spring High perspective volleyball court lines + halftone background */}
+      <div
+        aria-hidden="true"
+        className="bg-halftone pointer-events-none fixed inset-0 top-14 opacity-50"
+      />
+      <svg
+        viewBox="0 0 1440 800"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 top-14 h-[calc(100vh-56px)] w-full opacity-[0.09]"
+      >
+        <defs>
+          <linearGradient id="courtLineFade" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#f97316" stopOpacity="0.1" />
+            <stop offset="50%" stopColor="#fb923c" stopOpacity="0.7" />
+            <stop offset="100%" stopColor="#f97316" stopOpacity="0.1" />
+          </linearGradient>
+        </defs>
+        <polygon
+          points="320,120 1120,120 1380,760 60,760"
+          fill="none"
+          stroke="url(#courtLineFade)"
+          strokeWidth="3"
+        />
+        <line
+          x1="210"
+          y1="390"
+          x2="1230"
+          y2="390"
+          stroke="#f97316"
+          strokeWidth="3"
+          strokeDasharray="10 8"
+        />
+        <line
+          x1="265"
+          y1="255"
+          x2="1175"
+          y2="255"
+          stroke="#ffffff"
+          strokeWidth="1.5"
+          opacity="0.5"
+        />
+        <line
+          x1="150"
+          y1="540"
+          x2="1290"
+          y2="540"
+          stroke="#ffffff"
+          strokeWidth="1.5"
+          opacity="0.5"
+        />
+        <line
+          x1="720"
+          y1="120"
+          x2="720"
+          y2="760"
+          stroke="#ffffff"
+          strokeWidth="1"
+          opacity="0.25"
+        />
+      </svg>
+
+      <div className="relative z-10 mx-auto flex max-w-6xl flex-col gap-5 px-4 py-5">
         {game && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-950/30 px-4 py-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-950/35 px-4 py-2.5 text-xs backdrop-blur">
             <div className="flex items-center gap-2.5">
               <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-400" />
               <span className="text-emerald-100">
@@ -399,7 +504,7 @@ export function HomeLobbyView() {
               <button
                 type="button"
                 onClick={() => setActiveTab('PLAY')}
-                className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
+                className="clip-slant-both bg-emerald-500 px-3.5 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
               >
                 🏐 Retomar Partida
               </button>
@@ -414,34 +519,57 @@ export function HomeLobbyView() {
           </div>
         )}
 
-        {/* Hero / Lobby Header */}
-        <section className="relative overflow-hidden rounded-2xl border border-orange-500/30 bg-gradient-to-r from-slate-900 via-orange-950/25 to-slate-900 p-5 shadow-xl">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+        {/* Spring High Compact Tournament Hero Banner */}
+        <section className="relative overflow-hidden rounded-2xl border border-orange-500/35 bg-gradient-to-r from-[#111827] via-[#1c1312] to-[#0f172a] shadow-[0_12px_36px_rgba(0,0,0,0.55)]">
+          {/* Left diagonal orange-dark sport stripe */}
+          <div
+            aria-hidden="true"
+            className="clip-slant-r pointer-events-none absolute inset-y-0 left-0 w-3 bg-gradient-to-b from-orange-400 via-orange-500 to-amber-600"
+          />
+          <div
+            aria-hidden="true"
+            className="bg-halftone-orange pointer-events-none absolute inset-y-0 right-0 w-72 opacity-60"
+          />
+          <span
+            aria-hidden="true"
+            className="font-display pointer-events-none absolute -bottom-3 right-6 hidden select-none text-7xl font-extrabold italic tracking-widest text-white/[0.04] lg:block"
+          >
+            春高バレー
+          </span>
+
+          <div className="relative flex flex-wrap items-center justify-between gap-4 py-4 pl-7 pr-5">
             <div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-orange-500/40 bg-orange-500/15 px-3 py-0.5 text-[11px] font-extrabold text-orange-300">
-                <span>🏐</span>
-                <span>HAIKYU!! VOBACA!! BREAK — SIMULADOR</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="clip-slant-both inline-flex items-center gap-1.5 bg-orange-500 px-3 py-0.5 text-[10px] font-black uppercase tracking-widest text-slate-950">
+                  <span>🏐</span>
+                  <span>SPRING HIGH · ARENA</span>
+                </span>
+                <span className="font-display text-xs font-bold uppercase tracking-[0.2em] text-orange-300/90">
+                  344 Cartas Automatizadas
+                </span>
               </div>
-              <h2 className="mt-2 text-2xl font-black tracking-tight text-white sm:text-3xl">
-                Lobby de Partida
+              <h2 className="font-display mt-1.5 text-3xl font-extrabold italic leading-none tracking-wide text-white sm:text-4xl">
+                <span className="text-orange-400">VOBACA!!</span> BREAK{' '}
+                <span className="text-slate-300">— LOBBY DE PARTIDA</span>
               </h2>
-              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-300 sm:text-sm">
-                Escolha o modo de jogo, selecione os decks (pré-montados ou
-                salvos no seu Deckbuilder) e entre em quadra!
+              <p className="mt-1 max-w-2xl text-xs text-slate-300 sm:text-[13px]">
+                Escolha o modo de jogo, monte seu duelo de colégios com decks
+                prontos ou personalizados e entre em quadra!
               </p>
             </div>
+
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => setActiveTab('DECKBUILDER')}
-                className="rounded-xl border border-slate-700 bg-slate-800/90 px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:border-orange-500/60 hover:text-white"
+                className="rounded-xl border border-slate-700/90 bg-slate-900/90 px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:border-orange-500/70 hover:text-orange-300"
               >
                 🃏 Abrir Deckbuilder
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('DATABASE')}
-                className="rounded-xl border border-slate-700 bg-slate-800/90 px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:border-orange-500/60 hover:text-white"
+                className="rounded-xl border border-slate-700/90 bg-slate-900/90 px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:border-orange-500/70 hover:text-orange-300"
               >
                 📚 Explorar Cartas
               </button>
@@ -451,9 +579,12 @@ export function HomeLobbyView() {
 
         {/* Step 1: Game Mode Selector */}
         <section>
-          <div className="mb-2.5 flex items-center justify-between">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-              1. Escolha o Modo de Jogo
+          <div className="mb-2 flex items-center gap-2">
+            <span className="font-display rounded bg-orange-500/20 px-2 py-0.5 text-xs font-extrabold italic text-orange-400">
+              01
+            </span>
+            <h3 className="font-display text-sm font-extrabold uppercase tracking-widest text-slate-300">
+              Escolha o Modo de Jogo
             </h3>
           </div>
           <div className="grid gap-3 md:grid-cols-3">
@@ -465,16 +596,25 @@ export function HomeLobbyView() {
                   type="button"
                   data-testid={`mode-card-${card.id}`}
                   onClick={() => handleSelectLobbyMode(card.id)}
-                  className={`flex flex-col rounded-2xl border p-4 text-left transition ${
+                  className={`group relative flex flex-col overflow-hidden rounded-xl border p-4 text-left transition ${
                     active
-                      ? 'border-orange-500 bg-orange-500/10 ring-1 ring-orange-500/60 shadow-[0_0_24px_rgba(249,115,22,0.12)]'
-                      : 'border-slate-800 bg-slate-900/70 hover:border-slate-600'
+                      ? 'border-orange-500 bg-gradient-to-br from-orange-500/15 via-[#131929] to-[#0f1624] ring-1 ring-orange-500/60 shadow-[0_0_28px_rgba(249,115,22,0.16)]'
+                      : 'border-slate-800/90 bg-[#0e1422]/85 hover:border-slate-600'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
+                  {/* Diagonal athletic top corner accent */}
+                  <div
+                    aria-hidden="true"
+                    className={`clip-slant-r pointer-events-none absolute inset-y-0 left-0 w-1.5 transition ${
+                      active
+                        ? 'bg-gradient-to-b from-orange-400 to-amber-500'
+                        : 'bg-slate-700 group-hover:bg-slate-500'
+                    }`}
+                  />
+                  <div className="ml-1.5 flex items-center justify-between">
                     <span className="text-2xl">{card.icon}</span>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                      className={`clip-slant-both font-display px-2.5 py-0.5 text-[11px] font-extrabold tracking-widest ${
                         active
                           ? 'bg-orange-500 text-slate-950'
                           : 'bg-slate-800 text-slate-400'
@@ -483,10 +623,10 @@ export function HomeLobbyView() {
                       {card.badge}
                     </span>
                   </div>
-                  <h4 className="mt-2.5 text-base font-black text-white">
+                  <h4 className="font-display ml-1.5 mt-2 text-xl font-extrabold uppercase italic tracking-wide text-white">
                     {card.title}
                   </h4>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                  <p className="ml-1.5 mt-0.5 text-xs leading-relaxed text-slate-400">
                     {card.desc}
                   </p>
                 </button>
@@ -499,11 +639,11 @@ export function HomeLobbyView() {
         {lobbyMode === 'online' ? (
           <section
             data-testid="online-lobby-panel"
-            className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5"
+            className="rounded-2xl border border-slate-800/90 bg-[#0e1422]/90 p-5 shadow-xl backdrop-blur"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-black text-white">
+                <h3 className="font-display text-xl font-extrabold uppercase italic tracking-wide text-white">
                   🌐 Online PvP (Server-Authoritative)
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-400">
@@ -559,7 +699,7 @@ export function HomeLobbyView() {
             {onlineWaitingForOpponent && onlineRoomCode ? (
               <div
                 data-testid="waiting-room-panel"
-                className="mt-5 flex flex-col items-center rounded-2xl border border-orange-500/40 bg-slate-950/80 p-6 text-center"
+                className="mt-5 flex flex-col items-center rounded-2xl border border-orange-500/40 bg-slate-950/85 p-6 text-center"
               >
                 <span className="inline-flex items-center gap-2 rounded-full bg-orange-500/20 px-3 py-1 text-xs font-extrabold text-orange-300">
                   <span className="h-2 w-2 animate-ping rounded-full bg-orange-400" />
@@ -571,7 +711,7 @@ export function HomeLobbyView() {
                 </div>
                 <div
                   data-testid="generated-room-code"
-                  className="mt-1 font-mono text-4xl font-black tracking-[0.25em] text-white"
+                  className="font-display mt-1 text-5xl font-extrabold tracking-[0.25em] text-white"
                 >
                   {onlineRoomCode}
                 </div>
@@ -588,7 +728,7 @@ export function HomeLobbyView() {
                     type="button"
                     data-testid="copy-room-link-btn"
                     onClick={handleCopyRoomLink}
-                    className="rounded-xl bg-orange-500 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-orange-400"
+                    className="clip-slant-both bg-orange-500 px-5 py-2 text-xs font-extrabold text-slate-950 hover:bg-orange-400"
                   >
                     {copiedLink ? '✓ Link Copiado!' : '🔗 Copiar Link'}
                   </button>
@@ -614,7 +754,7 @@ export function HomeLobbyView() {
             ) : (
               <>
                 <div className="mt-4 grid gap-4 md:grid-cols-2">
-                  <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                  <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/70 p-4">
                     <div>
                       <label className="mb-1 block text-xs font-bold text-slate-300">
                         Seu Apelido
@@ -635,13 +775,13 @@ export function HomeLobbyView() {
                       data-testid="create-room-btn"
                       disabled={!p1Validation.isValid}
                       onClick={() => createOnlineRoom(nickname, p1Deck.id)}
-                      className="w-full rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 px-4 py-2.5 text-xs font-black text-slate-950 transition hover:from-orange-400 hover:to-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="clip-slant-both font-display w-full bg-gradient-to-r from-orange-500 to-amber-500 px-4 py-2.5 text-base font-extrabold uppercase italic tracking-wider text-slate-950 transition hover:from-orange-400 hover:to-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       + Criar Sala
                     </button>
                   </div>
 
-                  <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                  <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/70 p-4">
                     <div>
                       <label className="mb-1 block text-xs font-bold text-slate-300">
                         Entrar em Sala Existente (6 caracteres)
@@ -652,7 +792,10 @@ export function HomeLobbyView() {
                         value={joinRoomCode}
                         onChange={(e) =>
                           setJoinRoomCode(
-                            e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
+                            e.target.value
+                              .toUpperCase()
+                              .replace(/[^A-Z0-9]/g, '')
+                              .slice(0, 6)
                           )
                         }
                         placeholder="Ex: 7K4P2M"
@@ -664,12 +807,13 @@ export function HomeLobbyView() {
                       type="button"
                       data-testid="join-room-btn"
                       disabled={
-                        !p1Validation.isValid || joinRoomCode.trim().length !== 6
+                        !p1Validation.isValid ||
+                        joinRoomCode.trim().length !== 6
                       }
                       onClick={() =>
                         joinOnlineRoom(joinRoomCode, nickname, p1Deck.id)
                       }
-                      className="w-full rounded-xl border border-emerald-500/50 bg-emerald-500/20 px-4 py-2.5 text-xs font-extrabold text-emerald-200 transition hover:bg-emerald-500/30 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="clip-slant-both font-display w-full border border-emerald-500/50 bg-emerald-500/20 px-4 py-2.5 text-base font-extrabold uppercase italic tracking-wider text-emerald-200 transition hover:bg-emerald-500/30 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       Entrar em Sala →
                     </button>
@@ -729,10 +873,15 @@ export function HomeLobbyView() {
         ) : (
           <>
             <section>
-              <div className="mb-2.5 flex items-center justify-between">
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                  2. Selecione os Decks (40 Cartas · Máx. 8 Eventos)
-                </h3>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="font-display rounded bg-orange-500/20 px-2 py-0.5 text-xs font-extrabold italic text-orange-400">
+                    02
+                  </span>
+                  <h3 className="font-display text-sm font-extrabold uppercase tracking-widest text-slate-300">
+                    Selecione os Decks (40 Cartas · Máx. 8 Eventos)
+                  </h3>
+                </div>
                 <span className="text-[11px] text-slate-500">
                   {decks.length} deck(s) disponíveis (
                   {decks.filter((d) => d.isPrebuilt).length} prontos,{' '}
@@ -775,12 +924,13 @@ export function HomeLobbyView() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+            {/* Bottom Match Launch Bar */}
+            <section className="rounded-2xl border border-slate-800/90 bg-[#0e1422]/90 p-4 shadow-xl backdrop-blur">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex flex-wrap items-center gap-4">
                   {lobbyMode === 'vs-bot' && (
                     <div>
-                      <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      <div className="font-display mb-1 text-[11px] font-bold uppercase tracking-widest text-slate-400">
                         Dificuldade do Bot
                       </div>
                       <div className="flex gap-1.5">
@@ -808,7 +958,7 @@ export function HomeLobbyView() {
                   )}
 
                   <div>
-                    <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    <div className="font-display mb-1 text-[11px] font-bold uppercase tracking-widest text-slate-400">
                       Primeiro Sacador (Set 1)
                     </div>
                     <div className="flex gap-1.5">
@@ -846,7 +996,7 @@ export function HomeLobbyView() {
                     data-testid="start-match-btn"
                     disabled={!canStartLocalOrBot}
                     onClick={handleStartMatch}
-                    className="rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 px-7 py-3 text-sm font-black text-slate-950 shadow-lg shadow-orange-500/20 transition hover:from-orange-400 hover:to-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="clip-slant-both font-display bg-gradient-to-r from-orange-500 via-amber-500 to-orange-500 px-9 py-3 text-xl font-extrabold uppercase italic tracking-wider text-slate-950 shadow-[0_8px_28px_rgba(249,115,22,0.35)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     🏐 Iniciar Partida →
                   </button>
