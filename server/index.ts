@@ -114,7 +114,7 @@ export function createVobacaServer(
   app.use(
     cors({
       origin: corsOriginChecker,
-      credentials: true,
+      credentials: false,
     })
   );
 
@@ -122,7 +122,7 @@ export function createVobacaServer(
   const io = new SocketIOServer(httpServer, {
     cors: {
       origin: corsOriginChecker,
-      credentials: true,
+      credentials: false,
     },
   });
 
