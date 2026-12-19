@@ -20,7 +20,121 @@ import type {
   RallyPhase,
   RandomIntFn,
 } from '../types/game.js';
-import { matchesCardFilter, parseCardSkill } from './skillParser.js';
+import {
+  cardHasEventPhaseTag,
+  getDualNameOptions,
+  matchesCardFilter,
+  parseCardSkill,
+} from './skillParser.js';
+
+export function getEffectiveCardName(inst: CardInstance): string {
+  return inst.aliasName ?? inst.card.name;
+}
+
+function getOpponentId(id: PlayerId): PlayerId {
+  return id === 'p1' ? 'p2' : 'p1';
+}
+
+function shuffleWithRng<T>(items: T[], rng: RandomIntFn): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = rng(i + 1);
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function emptyModifiersLocal(): PhasePowerModifiers {
+  return {
+    serveBuff: 0,
+    receiveBuff: 0,
+    tossBuff: 0,
+    attackBuff: 0,
+    blockBuff: 0,
+    stuffedOverride: null,
+    feintOverride: null,
+    statOverrides: {},
+    zeroedCardUids: [],
+    silencedCharacterNames: [],
+    opponentNextAttackPenalty: 0,
+    opponentNextTossPenalty: 0,
+    opponentNextReceivePenalty: 0,
+    opponentNextMaxBlockers: null,
+    opponentNextCannotBlock: false,
+    opponentNextMinBlockRequired: null,
+    opponentNextSilenceReceiveAndSet: false,
+    opponentNextMillOnNonDrawAdd: 0,
+  };
+}
+
+function clearCourtAliases(court: PlayerCourt): PlayerCourt {
+  const clearStack = (stack: CardInstance[]) =>
+    stack.map((c) => (c.aliasName ? { ...c, aliasName: undefined } : c));
+  return {
+    serve: clearStack(court.serve),
+    receive: clearStack(court.receive),
+    toss: clearStack(court.toss),
+    attack: clearStack(court.attack),
+    block: [
+      clearStack(court.block[0]),
+      clearStack(court.block[1]),
+      clearStack(court.block[2]),
+    ],
+  };
+}
+
+function allCourtCharactersMatchSchool(
+  court: PlayerCourt,
+  school: string
+): boolean {
+  const target = school.toLowerCase();
+  const tops = [
+    topCardOf(court.serve),
+    topCardOf(court.receive),
+    topCardOf(court.toss),
+    topCardOf(court.attack),
+    topCardOf(court.block[0]),
+    topCardOf(court.block[1]),
+    topCardOf(court.block[2]),
+  ].filter((c): c is CardInstance => c !== null);
+  if (tops.length === 0) return false;
+  return tops.every((inst) => {
+    const s = (inst.card.school ?? '').toLowerCase();
+    const a = (inst.card.affiliation ?? '').toLowerCase();
+    return s.includes(target) || a.includes(target);
+  });
+}
+
+function applyMillOnNonDrawAdd(
+  state: GameState,
+  playerId: PlayerId,
+  addedCount: number
+): GameState {
+  if (addedCount <= 0) return state;
+  const millCount = state.pendingDebuffs[playerId].millOnNonDrawAdd;
+  if (!millCount || millCount <= 0) return state;
+
+  const p = state.players[playerId];
+  const milled = p.deck.slice(0, millCount);
+  const restDeck = p.deck.slice(milled.length);
+  const updated: PlayerState = {
+    ...p,
+    deck: restDeck,
+    dropArea: [...p.dropArea, ...milled],
+  };
+  const logs = appendEffectLog(
+    state.logs,
+    state.setNumber,
+    state.phase,
+    playerId,
+    `[Debuff] Adicionou carta à mão sem comprar → enviou ${milled.length} carta(s) do topo do baralho ao Descarte.`
+  );
+  return {
+    ...state,
+    players: { ...state.players, [playerId]: updated },
+    logs,
+  };
+}
 
 const defaultRandomInt: RandomIntFn = (maxExclusive) =>
   Math.floor(Math.random() * maxExclusive);
@@ -98,7 +212,12 @@ function payGutsFromZones(
   player: PlayerState,
   count: number,
   zones: GutsZoneKey[]
-): { player: PlayerState; paidCount: number; fromLabels: string[] } {
+): {
+  player: PlayerState;
+  paidCount: number;
+  paidCards: CardInstance[];
+  fromLabels: string[];
+} {
   let remainingToPay = count;
   let court = { ...player.court };
   const paidCards: CardInstance[] = [];
@@ -128,6 +247,7 @@ function payGutsFromZones(
       dropArea: [...player.dropArea, ...paidCards],
     },
     paidCount: paidCards.length,
+    paidCards,
     fromLabels,
   };
 }
@@ -214,10 +334,94 @@ export function enqueueTriggerEffects(
   card: Card,
   trigger: EffectTrigger,
   sourceZone?: GutsZoneKey,
-  rng: RandomIntFn = defaultRandomInt
+  rng: RandomIntFn = defaultRandomInt,
+  context?: { enteredFromHand?: boolean; isSideBlocker?: boolean }
 ): GameState {
   if (!card.skillText.trim()) {
     return state;
+  }
+
+  // Silence debuffs: Tamahiko Teshiro (HV-P01-032-EN) & Keiji Akaashi (HV-P02-066-EN)
+  if (card.cardType === 'Character') {
+    if (
+      state.pendingDebuffs[playerId].silenceReceiveAndSet &&
+      (trigger === 'ON_RECEIVE' || trigger === 'ON_TOSS')
+    ) {
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Skill] Habilidade de ${card.name} silenciada neste turno (efeito adversário em Recepção/Levantamento).`
+      );
+      return { ...state, logs };
+    }
+    if (state.modifiers.silencedCharacterNames.includes(card.name)) {
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Skill] Habilidade de ${card.name} não pode ser usada neste turno.`
+      );
+      return { ...state, logs };
+    }
+  }
+
+  // Special handling for Dual-Name cards: auto-pick if only 1 name is legal, else prompt!
+  const dualNames = getDualNameOptions(card);
+  if (dualNames && sourceZone) {
+    const [nameA, nameB] = dualNames;
+    const player = state.players[playerId];
+    const forbiddenNames = new Set<string>();
+    if (state.phase === 'TOSS' && state.volley.receiveCharacterName) {
+      forbiddenNames.add(state.volley.receiveCharacterName);
+    }
+    if (state.phase === 'ATTACK' && state.volley.tossCharacterName) {
+      forbiddenNames.add(state.volley.tossCharacterName);
+    }
+    if (state.phase === 'BLOCK') {
+      const currentSlotIdx =
+        sourceZone === 'block0' ? 0 : sourceZone === 'block1' ? 1 : 2;
+      for (const sIdx of state.volley.activeBlockSlots) {
+        if (sIdx === currentSlotIdx) continue;
+        const blkTop = topCardOf(player.court.block[sIdx]);
+        if (blkTop) forbiddenNames.add(getEffectiveCardName(blkTop));
+      }
+    }
+
+    const legalNames = [nameA, nameB].filter((n) => !forbiddenNames.has(n));
+    const aliasActions: EffectAction[] =
+      legalNames.length === 1
+        ? [{ type: 'SET_CARD_ALIAS', aliasName: legalNames[0], zone: sourceZone }]
+        : [
+            {
+              type: 'CHOOSE_OPTION',
+              promptTitle: `${card.name} — Escolher Nome do Personagem`,
+              promptDescription: `Escolha qual nome este personagem assumirá até a End Phase:`,
+              options: legalNames.map((n, idx) => ({
+                id: `alias_${idx + 1}`,
+                label: n,
+                description: `Tratar como "${n}" até o fim do turno.`,
+                actions: [
+                  { type: 'SET_CARD_ALIAS', aliasName: n, zone: sourceZone },
+                ],
+              })),
+            },
+          ];
+
+    const newItems: QueuedEffectItem[] = aliasActions.map((action) => ({
+      id: nextEffectId('q'),
+      playerId,
+      sourceCard: card,
+      sourceZone,
+      trigger,
+      action,
+    }));
+    return processActionQueue(
+      { ...state, actionQueue: [...state.actionQueue, ...newItems] },
+      rng
+    );
   }
 
   const parsed = parseCardSkill(card);
@@ -230,33 +434,133 @@ export function enqueueTriggerEffects(
     return state;
   }
 
-  if (parsed.condition?.maxOpponentOffense !== undefined) {
-    if (state.incomingOffense > parsed.condition.maxOpponentOffense) {
-      const logs = appendEffectLog(
-        state.logs,
-        state.setNumber,
-        state.phase,
-        playerId,
-        `[Skill] Condição de ${card.name} não atendida (Ofensiva adversária ${state.incomingOffense} > ${parsed.condition.maxOpponentOffense}).`
-      );
-      return { ...state, logs };
-    }
-  }
+  const cond = parsed.condition;
+  if (cond) {
+    const player = state.players[playerId];
+    const opp = state.players[getOpponentId(playerId)];
 
-  if (parsed.condition?.requireTossNames && parsed.condition.requireTossNames.length > 0) {
-    const tossTop = topCardOf(state.players[playerId].court.toss);
     if (
-      !tossTop ||
-      !parsed.condition.requireTossNames.includes(tossTop.card.name)
+      cond.maxOpponentOffense !== undefined &&
+      state.incomingOffense > cond.maxOpponentOffense
     ) {
       const logs = appendEffectLog(
         state.logs,
         state.setNumber,
         state.phase,
         playerId,
-        `[Skill] ${card.name} exige "${parsed.condition.requireTossNames.join('" ou "')}" no Levantamento.`
+        `[Skill] Condição de ${card.name} não atendida (Ofensiva adversária ${state.incomingOffense} > ${cond.maxOpponentOffense}).`
       );
       return { ...state, logs };
+    }
+
+    if (
+      cond.minOpponentOffense !== undefined &&
+      state.incomingOffense < cond.minOpponentOffense
+    ) {
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Skill] Condição de ${card.name} não atendida (Ofensiva adversária ${state.incomingOffense} < ${cond.minOpponentOffense}).`
+      );
+      return { ...state, logs };
+    }
+
+    if (cond.maxOpponentHand !== undefined && opp.hand.length > cond.maxOpponentHand) {
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Skill] Condição de ${card.name} não atendida (mão adversária ${opp.hand.length} > ${cond.maxOpponentHand}).`
+      );
+      return { ...state, logs };
+    }
+
+    if (cond.maxSelfHand !== undefined && player.hand.length > cond.maxSelfHand) {
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Skill] Condição de ${card.name} não atendida (sua mão ${player.hand.length} > ${cond.maxSelfHand}).`
+      );
+      return { ...state, logs };
+    }
+
+    if (
+      cond.requireAllCharactersSchool &&
+      !allCourtCharactersMatchSchool(player.court, cond.requireAllCharactersSchool)
+    ) {
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Skill] Condição de ${card.name} não atendida (exige todos os personagens em quadra de ${cond.requireAllCharactersSchool}).`
+      );
+      return { ...state, logs };
+    }
+
+    if (cond.requireOddGutsInZone) {
+      const gCount = Math.max(0, getStack(player.court, cond.requireOddGutsInZone).length - 1);
+      if (gCount % 2 === 0) {
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Skill] Condição de ${card.name} não atendida (Guts em ${ZONE_LABELS_PT[cond.requireOddGutsInZone]} = ${gCount}, exige número ímpar).`
+        );
+        return { ...state, logs };
+      }
+    }
+
+    if (cond.requireEnteredFromHand && context?.enteredFromHand === false) {
+      return state;
+    }
+
+    if (cond.requireSideBlocker && !context?.isSideBlocker) {
+      return state;
+    }
+
+    if (cond.requireTossNames && cond.requireTossNames.length > 0) {
+      const tossTop = topCardOf(player.court.toss);
+      if (
+        !tossTop ||
+        !cond.requireTossNames.includes(getEffectiveCardName(tossTop))
+      ) {
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Skill] ${card.name} exige "${cond.requireTossNames.join('" ou "')}" no Levantamento.`
+        );
+        return { ...state, logs };
+      }
+    }
+
+    if (cond.requireTossSchoolPos) {
+      const tossTop = topCardOf(player.court.toss);
+      const ok =
+        tossTop !== null &&
+        matchesCardFilter(tossTop.card, {
+          school: cond.requireTossSchoolPos.school,
+          positions: [cond.requireTossSchoolPos.position],
+          label: `${cond.requireTossSchoolPos.school} ${cond.requireTossSchoolPos.position}`,
+        });
+      if (!ok) {
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Skill] ${card.name} exige ${cond.requireTossSchoolPos.school} (${cond.requireTossSchoolPos.position}) no Levantamento.`
+        );
+        return { ...state, logs };
+      }
     }
   }
 
@@ -531,8 +835,10 @@ export function processActionQueue(
         const tossTop = topCardOf(player.court.toss);
         const atkTop = topCardOf(player.court.attack);
         if (
-          tossTop?.card.name !== action.requireCombo.tossName ||
-          atkTop?.card.name !== action.requireCombo.attackName
+          !tossTop ||
+          !atkTop ||
+          getEffectiveCardName(tossTop) !== action.requireCombo.tossName ||
+          getEffectiveCardName(atkTop) !== action.requireCombo.attackName
         ) {
           continue;
         }
@@ -552,6 +858,857 @@ export function processActionQueue(
         },
         logs,
       };
+      continue;
+    }
+
+    if (action.type === 'SET_CARD_ALIAS') {
+      const zone = action.zone;
+      const stack = getStack(player.court, zone);
+      if (stack.length > 0) {
+        const top = stack[stack.length - 1];
+        const aliased: CardInstance = { ...top, aliasName: action.aliasName };
+        const nextCourt = setStack(player.court, zone, [
+          ...stack.slice(0, -1),
+          aliased,
+        ]);
+        const nextVolley = { ...state.volley };
+        if (zone === 'receive') nextVolley.receiveCharacterName = action.aliasName;
+        if (zone === 'toss') nextVolley.tossCharacterName = action.aliasName;
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Nome Duplo] ${sourceCard.name} agora conta como "${action.aliasName}" até a End Phase.`
+        );
+        state = {
+          ...state,
+          players: {
+            ...state.players,
+            [playerId]: { ...player, court: nextCourt },
+          },
+          volley: nextVolley,
+          logs,
+        };
+      }
+      continue;
+    }
+
+    if (action.type === 'DEFLECTION') {
+      const reducedOffense = Math.max(0, state.incomingOffense - action.amount);
+      const sideCards = [...player.court.block[1], ...player.court.block[2]];
+      const cleanedCourt: PlayerCourt = {
+        ...player.court,
+        block: [player.court.block[0], [], []],
+      };
+      const basePlayer: PlayerState = {
+        ...player,
+        court: cleanedCourt,
+        dropArea: [...player.dropArea, ...sideCards],
+      };
+      const drawRes = drawCardsForPlayer(basePlayer, 1);
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        'RECEIVE',
+        playerId,
+        `[Deflection (${action.amount})] ${sourceCard.name}: Ofensiva adversária reduzida para ${reducedOffense}! Bloqueio encerrado → ${player.name} comprou ${drawRes.drawn.length} carta e entra em RECEPÇÃO.`
+      );
+      state = {
+        ...state,
+        phase: 'RECEIVE',
+        incomingOffense: reducedOffense,
+        incomingSource: 'ATTACK',
+        playedCharacterThisPhase: false,
+        volley: {
+          receiveCharacterName: null,
+          tossCharacterName: null,
+          activeBlockSlots: [],
+        },
+        modifiers: emptyModifiersLocal(),
+        players: {
+          ...state.players,
+          [playerId]: drawRes.player,
+        },
+        actionQueue: [],
+        logs,
+      };
+      break;
+    }
+
+    if (action.type === 'SET_FEINT') {
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Feint (${action.power})] ${sourceCard.name}: Ofensiva será definida em ${action.power} e o oponente não poderá Bloquear!`
+      );
+      state = {
+        ...state,
+        modifiers: {
+          ...state.modifiers,
+          feintOverride: action.power,
+          opponentNextCannotBlock: true,
+        },
+        logs,
+      };
+      continue;
+    }
+
+    if (action.type === 'SETTER_DUMP') {
+      const oppId = getOpponentId(playerId);
+      const oppPlayer = state.players[oppId];
+      const oppDraw = drawCardsForPlayer(oppPlayer, 1);
+      const clearedSelf: PlayerState = {
+        ...player,
+        court: clearCourtAliases(player.court),
+      };
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        'RECEIVE',
+        playerId,
+        `[Setter Dump (${action.power})] ${sourceCard.name}: Ofensiva definida em ${action.power} (pula Ataque, oponente não pode Bloquear)! ${oppPlayer.name} comprou ${oppDraw.drawn.length} carta e entra em RECEPÇÃO.`
+      );
+      state = {
+        ...state,
+        phase: 'RECEIVE',
+        activePlayer: oppId,
+        incomingOffense: action.power,
+        incomingSource: 'ATTACK',
+        playedCharacterThisPhase: false,
+        volley: {
+          receiveCharacterName: null,
+          tossCharacterName: null,
+          activeBlockSlots: [],
+        },
+        modifiers: emptyModifiersLocal(),
+        pendingDebuffs: {
+          ...state.pendingDebuffs,
+          [playerId]: {
+            attackPenalty: 0,
+            tossPenalty: 0,
+            receivePenalty: 0,
+            maxBlockers: null,
+            cannotBlock: false,
+            minBlockRequired: null,
+            silenceReceiveAndSet: false,
+            millOnNonDrawAdd: 0,
+          },
+          [oppId]: {
+            attackPenalty: state.modifiers.opponentNextAttackPenalty,
+            tossPenalty: state.modifiers.opponentNextTossPenalty,
+            receivePenalty: state.modifiers.opponentNextReceivePenalty,
+            maxBlockers: state.modifiers.opponentNextMaxBlockers,
+            cannotBlock: true,
+            minBlockRequired: state.modifiers.opponentNextMinBlockRequired,
+            silenceReceiveAndSet: state.modifiers.opponentNextSilenceReceiveAndSet,
+            millOnNonDrawAdd: state.modifiers.opponentNextMillOnNonDrawAdd,
+          },
+        },
+        players: {
+          ...state.players,
+          [playerId]: clearedSelf,
+          [oppId]: oppDraw.player,
+        },
+        actionQueue: [],
+        logs,
+      };
+      break;
+    }
+
+    if (action.type === 'MILL_TOP_DECK') {
+      // Official FAQ: mandatory deck-top cost CANNOT be paid partially if deck.length < count!
+      if (action.isCost && player.deck.length < action.count) {
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Custo] ${sourceCard.name}: Baralho possui apenas ${player.deck.length} carta(s) (requer ${action.count} do topo).`
+        );
+        state = { ...state, logs };
+        continue;
+      }
+
+      const milled = player.deck.slice(0, action.count);
+      const restDeck = player.deck.slice(milled.length);
+      const updatedPlayer: PlayerState = {
+        ...player,
+        deck: restDeck,
+        dropArea: [...player.dropArea, ...milled],
+      };
+
+      const allMatched =
+        action.matchAllFilter !== undefined
+          ? milled.length > 0 &&
+            milled.every((inst) =>
+              matchesCardFilter(inst.card, action.matchAllFilter)
+            )
+          : false;
+
+      const followUps: QueuedEffectItem[] =
+        allMatched && action.onAllMatchedActions?.length
+          ? action.onAllMatchedActions.map((sub) => ({
+              id: nextEffectId('mill'),
+              playerId,
+              sourceCard,
+              sourceZone,
+              trigger: head.trigger,
+              action: sub,
+            }))
+          : [];
+
+      const namesText =
+        milled.length > 0
+          ? milled.map((c) => c.card.name).join(', ')
+          : '0 cartas (Baralho vazio)';
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Topo→Descarte] ${sourceCard.name}: Enviou [${namesText}] do topo do baralho ao Descarte${action.matchAllFilter ? (allMatched ? ' (condição atendida!)' : ' (condição não atendida)') : ''}.`
+      );
+      state = {
+        ...state,
+        players: { ...state.players, [playerId]: updatedPlayer },
+        actionQueue: [...followUps, ...state.actionQueue],
+        logs,
+      };
+      continue;
+    }
+
+    if (action.type === 'PAY_GUTS_CHECK_FILTER') {
+      const targetZones = resolveZonesForItem(action.zones, sourceZone);
+      const paid = payGutsFromZones(player, action.count, targetZones);
+      const matched =
+        paid.paidCards.length === action.count &&
+        paid.paidCards.every((inst) => matchesCardFilter(inst.card, action.filter));
+
+      const followUps: QueuedEffectItem[] =
+        matched && action.onMatchedActions.length > 0
+          ? action.onMatchedActions.map((sub) => ({
+              id: nextEffectId('guts_ok'),
+              playerId,
+              sourceCard,
+              sourceZone,
+              trigger: head.trigger,
+              action: sub,
+            }))
+          : [];
+
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Custo] ${sourceCard.name}: Pagou ${paid.paidCount} Guts (${paid.fromLabels.join(', ') || '0'})${matched ? ` — carta ${action.filter.label} confirmada!` : ' — não atendeu ao filtro.'}`
+      );
+      state = {
+        ...state,
+        players: { ...state.players, [playerId]: paid.player },
+        actionQueue: [...followUps, ...state.actionQueue],
+        logs,
+      };
+      continue;
+    }
+
+    if (action.type === 'SHUFFLE_OPPONENT_HAND_DRAW') {
+      const oppId = getOpponentId(playerId);
+      const opp = state.players[oppId];
+      const combined = shuffleWithRng([...opp.deck, ...opp.hand], rng);
+      const oppShuffled: PlayerState = {
+        ...opp,
+        hand: [],
+        deck: combined,
+      };
+      const drawRes = drawCardsForPlayer(oppShuffled, action.drawCount);
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Efeito] ${sourceCard.name}: ${opp.name} embaralhou a mão no baralho e comprou ${drawRes.drawn.length} carta(s).`
+      );
+      state = {
+        ...state,
+        players: { ...state.players, [oppId]: drawRes.player },
+        logs,
+      };
+      continue;
+    }
+
+    if (action.type === 'OPPONENT_DISCARD_HAND') {
+      const oppId = getOpponentId(playerId);
+      const opp = state.players[oppId];
+      if (opp.hand.length >= action.minOppHand) {
+        const oppItem: QueuedEffectItem = {
+          id: nextEffectId('opp_disc'),
+          playerId: oppId,
+          sourceCard,
+          trigger: 'ON_PLAY',
+          action: {
+            type: 'SELECT_FROM_HAND',
+            minPick: Math.min(action.count, opp.hand.length),
+            maxPick: Math.min(action.count, opp.hand.length),
+            destination: 'drop',
+            promptTitle: `${sourceCard.name} — Oponente Descarta ${action.count}`,
+            promptDescription: `Você tem ${opp.hand.length} cartas na mão (≥ ${action.minOppHand}). Escolha ${action.count} carta(s) para descartar.`,
+          },
+        };
+        state = {
+          ...state,
+          actionQueue: [oppItem, ...state.actionQueue],
+        };
+      }
+      continue;
+    }
+
+    if (action.type === 'DRAW_UNTIL_HAND') {
+      const needed = Math.max(0, action.targetSize - player.hand.length);
+      const res = drawCardsForPlayer(player, needed);
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Efeito] ${sourceCard.name}: ${player.name} comprou ${res.drawn.length} carta(s) (mão atual: ${res.player.hand.length}).`
+      );
+      state = {
+        ...state,
+        players: { ...state.players, [playerId]: res.player },
+        logs,
+      };
+      continue;
+    }
+
+    if (action.type === 'ZERO_CARD_STATS') {
+      const z = action.zone ?? sourceZone;
+      const top = z ? topCardOf(getStack(player.court, z)) : null;
+      if (top) {
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Efeito] ${sourceCard.name}: Todos os parâmetros de ${top.card.name} foram definidos como 0 neste turno.`
+        );
+        state = {
+          ...state,
+          modifiers: {
+            ...state.modifiers,
+            zeroedCardUids: [...state.modifiers.zeroedCardUids, top.uid],
+          },
+          logs,
+        };
+      }
+      continue;
+    }
+
+    if (action.type === 'SET_STAT_VALUE') {
+      const curTop =
+        action.stat === 'receive'
+          ? topCardOf(player.court.receive)
+          : action.stat === 'attack'
+            ? topCardOf(player.court.attack)
+            : action.stat === 'toss'
+              ? topCardOf(player.court.toss)
+              : action.stat === 'serve'
+                ? topCardOf(player.court.serve)
+                : topCardOf(player.court.block[0]);
+
+      if (action.requireSchool) {
+        const hasSchool =
+          curTop !== null &&
+          matchesCardFilter(curTop.card, {
+            school: action.requireSchool,
+            label: action.requireSchool,
+          });
+        if (!hasSchool) {
+          const logs = appendEffectLog(
+            state.logs,
+            state.setNumber,
+            state.phase,
+            playerId,
+            `[Efeito] ${sourceCard.name}: Nenhum personagem ${action.requireSchool} elegível na área.`
+          );
+          state = { ...state, logs };
+          continue;
+        }
+      }
+
+      if (action.minCurrentPower !== undefined && action.stat === 'receive') {
+        const curRcv = currentPhaseReceivePower(state, playerId);
+        if (curRcv < action.minCurrentPower) {
+          const logs = appendEffectLog(
+            state.logs,
+            state.setNumber,
+            state.phase,
+            playerId,
+            `[Efeito] ${sourceCard.name}: Recepção atual (${curRcv}) menor que ${action.minCurrentPower} — valor não alterado.`
+          );
+          state = { ...state, logs };
+          continue;
+        }
+      }
+
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Efeito] ${sourceCard.name}: ${action.stat.toUpperCase()} definido para ${action.value}!`
+      );
+      state = {
+        ...state,
+        modifiers: {
+          ...state.modifiers,
+          statOverrides: {
+            ...state.modifiers.statOverrides,
+            [action.stat]: action.value,
+          },
+        },
+        logs,
+      };
+      continue;
+    }
+
+    if (action.type === 'SET_OPPONENT_DEBUFF') {
+      const nextMods = { ...state.modifiers };
+      const notes: string[] = [];
+      if (action.receivePenalty) {
+        nextMods.opponentNextReceivePenalty += action.receivePenalty;
+        notes.push(`-${action.receivePenalty} Receive no próximo turno adv`);
+      }
+      if (action.silenceReceiveAndSet) {
+        nextMods.opponentNextSilenceReceiveAndSet = true;
+        notes.push('Receive/Set adv silenciados no próximo turno');
+      }
+      if (action.minBlockRequired !== undefined) {
+        nextMods.opponentNextMinBlockRequired = Math.max(
+          nextMods.opponentNextMinBlockRequired ?? 0,
+          action.minBlockRequired
+        );
+        notes.push(`Bloqueio adv ≤ ${action.minBlockRequired - 1} falha`);
+      }
+      if (action.millOnNonDrawAdd) {
+        nextMods.opponentNextMillOnNonDrawAdd = Math.max(
+          nextMods.opponentNextMillOnNonDrawAdd,
+          action.millOnNonDrawAdd
+        );
+        notes.push(`adv descarta topo ${action.millOnNonDrawAdd} ao adicionar à mão sem comprar`);
+      }
+      if (action.silenceOwnCharacterName) {
+        nextMods.silencedCharacterNames = [
+          ...nextMods.silencedCharacterNames,
+          action.silenceOwnCharacterName,
+        ];
+        notes.push(`"${action.silenceOwnCharacterName}" silenciado neste turno`);
+      }
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Efeito] ${sourceCard.name}: ${notes.join('; ')}.`
+      );
+      state = { ...state, modifiers: nextMods, logs };
+      continue;
+    }
+
+    if (action.type === 'CONDITIONAL_OPP_EVENT_MODIFIER') {
+      const opp = state.players[getOpponentId(playerId)];
+      const matchCount = opp.eventArea.filter((inst) =>
+        action.phaseTags.some((tag) => cardHasEventPhaseTag(inst.card, tag))
+      ).length;
+      if (matchCount >= action.minCount) {
+        const bonusItems: QueuedEffectItem[] = action.actions.map((sub) => ({
+          id: nextEffectId('oppev'),
+          playerId,
+          sourceCard,
+          sourceZone,
+          trigger: head.trigger,
+          action: sub,
+        }));
+        state = {
+          ...state,
+          actionQueue: [...bonusItems, ...state.actionQueue],
+        };
+      } else {
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Skill] ${sourceCard.name}: Oponente tem ${matchCount}/${action.minCount} Eventos [${action.phaseTags.join('/')}].`
+        );
+        state = { ...state, logs };
+      }
+      continue;
+    }
+
+    if (action.type === 'SELECT_FROM_OPPONENT_EVENT_AREA') {
+      const opp = state.players[getOpponentId(playerId)];
+      const candidates = [...opp.eventArea];
+      const matchingUids = candidates
+        .filter((inst) => matchesCardFilter(inst.card, action.filter))
+        .map((inst) => inst.uid);
+
+      if (candidates.length === 0 || matchingUids.length === 0) {
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Efeito] ${sourceCard.name}: Nenhuma carta compatível na Área de Eventos do oponente.`
+        );
+        state = { ...state, logs };
+        continue;
+      }
+
+      const effectiveMax = Math.min(action.maxPick, matchingUids.length);
+      const effectiveMin = Math.min(action.minPick, matchingUids.length);
+      const prompt: PendingPrompt = {
+        promptId: nextEffectId('prompt'),
+        type: 'SELECT_FROM_EVENT_AREA',
+        playerId,
+        sourceCard,
+        title: action.promptTitle,
+        description:
+          action.promptDescription ??
+          `Selecione até ${effectiveMax} carta(s) da Área de Eventos do oponente.`,
+        filterLabel: action.filter?.label,
+        candidateCards: candidates,
+        matchingUids,
+        minPick: effectiveMin,
+        maxPick: effectiveMax,
+        destination: action.destination,
+        targetOwner: 'opponent',
+        onSelectedActions: action.onSelectedActions,
+      };
+      state = { ...state, pendingPrompt: prompt };
+
+      if (player.isBot) {
+        const picked = matchingUids.slice(0, effectiveMax);
+        return resolvePendingPrompt(
+          state,
+          { type: 'SELECT_CARDS', selectedUids: picked },
+          rng
+        );
+      }
+      return state;
+    }
+
+    if (action.type === 'SWAP_SIDE_BLOCKER_FROM_DROP') {
+      const z = sourceZone;
+      if (z !== 'block1' && z !== 'block2') continue;
+      const slotStack = getStack(player.court, z);
+      const topSide = slotStack.length > 0 ? slotStack[slotStack.length - 1] : null;
+      const dropMatchIdx = player.dropArea.findIndex(
+        (c) => c.card.name === action.cardName
+      );
+      if (!topSide || dropMatchIdx === -1) {
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Skill] ${sourceCard.name}: Nenhum "${action.cardName}" no Descarte para trocar.`
+        );
+        state = { ...state, logs };
+        continue;
+      }
+      const revived = player.dropArea[dropMatchIdx];
+      const nextDrop = player.dropArea.filter((_, i) => i !== dropMatchIdx);
+      const nextCourt = setStack(player.court, z, [
+        ...slotStack.slice(0, -1),
+        revived,
+      ]);
+      const delta = action.setBlockValue - (revived.card.stats.block ?? 0);
+      const updatedPlayer: PlayerState = {
+        ...player,
+        deck: [...player.deck, topSide],
+        dropArea: nextDrop,
+        court: nextCourt,
+      };
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Efeito] ${sourceCard.name}: Voltou ao fundo do baralho e trouxe "${revived.card.name}" do Descarte como Side Blocker (BLK ${action.setBlockValue})!`
+      );
+      state = {
+        ...state,
+        players: { ...state.players, [playerId]: updatedPlayer },
+        modifiers: {
+          ...state.modifiers,
+          blockBuff: state.modifiers.blockBuff + delta,
+        },
+        logs,
+      };
+      continue;
+    }
+
+    if (action.type === 'PLAY_FROM_DROP_AS_SIDE_BLOCKER') {
+      const maxBlk = state.pendingDebuffs[playerId].maxBlockers ?? 3;
+      const nextSideSlot = [1, 2].find(
+        (idx) => !state.volley.activeBlockSlots.includes(idx)
+      );
+      const hasCenter = state.volley.activeBlockSlots.includes(0);
+      if (
+        !hasCenter ||
+        nextSideSlot === undefined ||
+        state.volley.activeBlockSlots.length >= maxBlk
+      ) {
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Efeito] ${sourceCard.name}: Sem espaço disponível para Side Blocker.`
+        );
+        state = { ...state, logs };
+        continue;
+      }
+      const existingNames = new Set(
+        state.volley.activeBlockSlots
+          .map((idx) => topCardOf(player.court.block[idx]))
+          .filter((c): c is CardInstance => c !== null)
+          .map(getEffectiveCardName)
+      );
+      const candidates = [...player.dropArea];
+      const matchingUids = candidates
+        .filter(
+          (inst) =>
+            matchesCardFilter(inst.card, action.filter) &&
+            inst.card.stats.block !== null &&
+            !existingNames.has(inst.card.name)
+        )
+        .map((inst) => inst.uid);
+
+      if (matchingUids.length === 0) {
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Efeito] ${sourceCard.name}: Nenhum Side Blocker compatível no Descarte.`
+        );
+        state = { ...state, logs };
+        continue;
+      }
+
+      const prompt: PendingPrompt = {
+        promptId: nextEffectId('prompt'),
+        type: 'SELECT_FROM_DROP',
+        playerId,
+        sourceCard,
+        title: action.promptTitle,
+        description:
+          action.promptDescription ??
+          'Escolha até 1 personagem compatível do Descarte como Side Blocker.',
+        filterLabel: action.filter.label,
+        candidateCards: candidates,
+        matchingUids,
+        minPick: 0,
+        maxPick: 1,
+        destination: 'side-blocker',
+      };
+      state = { ...state, pendingPrompt: prompt };
+      if (player.isBot) {
+        return resolvePendingPrompt(
+          state,
+          { type: 'SELECT_CARDS', selectedUids: matchingUids.slice(0, 1) },
+          rng
+        );
+      }
+      return state;
+    }
+
+    if (action.type === 'ADD_GUTS_SAME_AFFILIATION_TO_HAND') {
+      if (player.hand.length > action.maxHandSize) {
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Efeito] ${sourceCard.name}: Condição não atendida (mão atual ${player.hand.length} > ${action.maxHandSize}).`
+        );
+        state = { ...state, logs };
+        continue;
+      }
+
+      const allZones: GutsZoneKey[] = [
+        'serve',
+        'receive',
+        'toss',
+        'attack',
+        'block0',
+        'block1',
+        'block2',
+      ];
+      let pickedZone: GutsZoneKey | null = null;
+      let pickedCards: CardInstance[] = [];
+
+      for (const z of allZones) {
+        const stack = getStack(player.court, z);
+        if (stack.length <= action.count) continue;
+        const gutsBelow = stack.slice(0, -1);
+        const bySchool = new Map<string, CardInstance[]>();
+        for (const g of gutsBelow) {
+          const schools = (g.card.school ?? '')
+            .split('/')
+            .map((s) => s.trim())
+            .filter(Boolean);
+          for (const sc of schools) {
+            const list = bySchool.get(sc) ?? [];
+            list.push(g);
+            bySchool.set(sc, list);
+          }
+        }
+        for (const [, list] of bySchool.entries()) {
+          if (list.length >= action.count) {
+            pickedZone = z;
+            pickedCards = list.slice(0, action.count);
+            break;
+          }
+        }
+        if (pickedZone) break;
+      }
+
+      if (!pickedZone || pickedCards.length < action.count) {
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Efeito] ${sourceCard.name}: Nenhuma área possui ${action.count} Guts com a mesma afiliação.`
+        );
+        state = { ...state, logs };
+        continue;
+      }
+
+      const takenUids = new Set(pickedCards.map((c) => c.uid));
+      const oldStack = getStack(player.court, pickedZone);
+      const nextStack = oldStack.filter((c) => !takenUids.has(c.uid));
+      const nextCourt = setStack(player.court, pickedZone, nextStack);
+      const updatedPlayer: PlayerState = {
+        ...player,
+        court: nextCourt,
+        hand: [...player.hand, ...pickedCards],
+      };
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Efeito] ${sourceCard.name}: Adicionou ${pickedCards.map((c) => c.card.name).join(', ')} dos Guts de ${ZONE_LABELS_PT[pickedZone]} para a mão!`
+      );
+      state = applyMillOnNonDrawAdd(
+        {
+          ...state,
+          players: { ...state.players, [playerId]: updatedPlayer },
+          logs,
+        },
+        playerId,
+        pickedCards.length
+      );
+      continue;
+    }
+
+    if (action.type === 'DISCARD_SELF_FROM_HAND') {
+      const inst = player.hand.find((c) => c.uid === action.cardUid);
+      if (!inst) {
+        // Card already left hand — cancel remaining hand-skill actions
+        state = { ...state, actionQueue: [] };
+        continue;
+      }
+      const updatedPlayer: PlayerState = {
+        ...player,
+        hand: player.hand.filter((c) => c.uid !== action.cardUid),
+        dropArea: [...player.dropArea, inst],
+      };
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Hand] ${player.name} descartou ${inst.card.name} da mão para ativar sua habilidade.`
+      );
+      state = {
+        ...state,
+        players: { ...state.players, [playerId]: updatedPlayer },
+        logs,
+      };
+      continue;
+    }
+
+    if (action.type === 'ENTER_COURT_FROM_HAND') {
+      const inst = player.hand.find((c) => c.uid === action.cardUid);
+      if (!inst) continue;
+      const nextHand = player.hand.filter((c) => c.uid !== action.cardUid);
+
+      if (state.phase === 'RECEIVE') {
+        const nextCourt = setStack(player.court, 'receive', [
+          ...player.court.receive,
+          inst,
+        ]);
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `${player.name} colocou ${inst.card.name} na Recepção (RCV ${inst.card.stats.receive}).`
+        );
+        state = {
+          ...state,
+          playedCharacterThisPhase: true,
+          volley: {
+            ...state.volley,
+            receiveCharacterName: getEffectiveCardName(inst),
+          },
+          players: {
+            ...state.players,
+            [playerId]: { ...player, hand: nextHand, court: nextCourt },
+          },
+          logs,
+        };
+      } else if (state.phase === 'BLOCK') {
+        const nextSlot = [0, 1, 2].find(
+          (idx) => !state.volley.activeBlockSlots.includes(idx)
+        );
+        if (nextSlot !== undefined) {
+          const zKey: GutsZoneKey =
+            nextSlot === 0 ? 'block0' : nextSlot === 1 ? 'block1' : 'block2';
+          const nextCourt = setStack(player.court, zKey, [
+            ...getStack(player.court, zKey),
+            inst,
+          ]);
+          const logs = appendEffectLog(
+            state.logs,
+            state.setNumber,
+            state.phase,
+            playerId,
+            `${player.name} adicionou ${inst.card.name} ao Bloqueio (BLK ${inst.card.stats.block}).`
+          );
+          state = {
+            ...state,
+            playedCharacterThisPhase: true,
+            volley: {
+              ...state.volley,
+              activeBlockSlots: [...state.volley.activeBlockSlots, nextSlot],
+            },
+            players: {
+              ...state.players,
+              [playerId]: { ...player, hand: nextHand, court: nextCourt },
+            },
+            logs,
+          };
+        }
+      }
       continue;
     }
 
@@ -593,7 +1750,7 @@ export function processActionQueue(
         filterLabel: action.filter.label,
         revealedCards: revealed,
         matchingUids,
-        minPick: action.minPick,
+        minPick: Math.min(action.minPick, matchingUids.length),
         maxPick: action.maxPick,
         restDestination: action.restDestination,
       };
@@ -815,6 +1972,26 @@ export function processActionQueue(
             };
           }
         }
+        if (opt.requiresDeckCards && player.deck.length < opt.requiresDeckCards) {
+          return {
+            ...opt,
+            disabled: true,
+            disabledReason: `Requer ${opt.requiresDeckCards} carta(s) no baralho (atual: ${player.deck.length})`,
+          };
+        }
+        if (opt.requiresOpponentEventCards) {
+          const opp = state.players[getOpponentId(playerId)];
+          const count = opp.eventArea.filter((inst) =>
+            matchesCardFilter(inst.card, opt.requiresOpponentEventCards?.filter)
+          ).length;
+          if (count < opt.requiresOpponentEventCards.count) {
+            return {
+              ...opt,
+              disabled: true,
+              disabledReason: `Requer ${opt.requiresOpponentEventCards.count} carta(s) na Área de Eventos adversária (atual: ${count})`,
+            };
+          }
+        }
         return { ...opt, disabled: false, disabledReason: undefined };
       });
 
@@ -839,11 +2016,18 @@ export function processActionQueue(
 
       const resolvedOptions = evaluatedOptions.map((opt) => ({
         ...opt,
-        actions: opt.actions.map((a) =>
-          a.type === 'PAY_GUTS' && !a.zones && sourceZone
-            ? { ...a, zones: [sourceZone] }
-            : a
-        ),
+        actions: opt.actions.map((a) => {
+          if (a.type === 'PAY_GUTS' && !a.zones && sourceZone) {
+            return { ...a, zones: [sourceZone] };
+          }
+          if (a.type === 'PAY_GUTS_CHECK_FILTER' && !a.zones && sourceZone) {
+            return { ...a, zones: [sourceZone] };
+          }
+          if (a.type === 'ZERO_CARD_STATS' && !a.zone && sourceZone) {
+            return { ...a, zone: sourceZone };
+          }
+          return a;
+        }),
       }));
 
       const prompt: PendingPrompt = {
@@ -851,6 +2035,7 @@ export function processActionQueue(
         type: 'CHOOSE_OPTION',
         playerId,
         sourceCard,
+        sourceZone,
         title: action.promptTitle,
         description: action.promptDescription,
         options: resolvedOptions,
@@ -946,15 +2131,18 @@ export function resolvePendingPrompt(
       `[Busca] ${prompt.sourceCard.name}: Revelou ${prompt.revealedCards.length} do topo → adicionou [${chosenNames}] à mão e enviou ${restCards.length} para ${destLabel}.`
     );
 
-    return processActionQueue(
+    const afterSearch = applyMillOnNonDrawAdd(
       {
         ...state,
         players: { ...state.players, [prompt.playerId]: updatedPlayer },
         pendingPrompt: null,
         logs,
       },
-      rng
+      prompt.playerId,
+      chosenCards.length
     );
+
+    return processActionQueue(afterSearch, rng);
   }
 
   if (prompt.type === 'SELECT_FROM_HAND' && response.type === 'SELECT_CARDS') {
@@ -1031,6 +2219,53 @@ export function resolvePendingPrompt(
     const chosenCards = player.dropArea.filter((c) => chosenSet.has(c.uid));
     const remainingDrop = player.dropArea.filter((c) => !chosenSet.has(c.uid));
 
+    if (prompt.destination === 'side-blocker') {
+      const nextSideSlot = [1, 2].find(
+        (idx) => !state.volley.activeBlockSlots.includes(idx)
+      );
+      if (chosenCards.length > 0 && nextSideSlot !== undefined) {
+        const picked = chosenCards[0];
+        const zKey: GutsZoneKey = nextSideSlot === 1 ? 'block1' : 'block2';
+        const nextCourt = setStack(player.court, zKey, [
+          ...getStack(player.court, zKey),
+          picked,
+        ]);
+        const updatedPlayer: PlayerState = {
+          ...player,
+          dropArea: remainingDrop,
+          court: nextCourt,
+        };
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          prompt.playerId,
+          `[Descarte] ${prompt.sourceCard.name}: Jogou ${picked.card.name} do Descarte como Side Blocker (BLK ${picked.card.stats.block ?? 0})!`
+        );
+        return processActionQueue(
+          {
+            ...state,
+            players: { ...state.players, [prompt.playerId]: updatedPlayer },
+            volley: {
+              ...state.volley,
+              activeBlockSlots: [...state.volley.activeBlockSlots, nextSideSlot],
+            },
+            pendingPrompt: null,
+            logs,
+          },
+          rng
+        );
+      }
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        prompt.playerId,
+        `[Descarte] ${prompt.sourceCard.name}: Nenhum Side Blocker selecionado.`
+      );
+      return processActionQueue({ ...state, pendingPrompt: null, logs }, rng);
+    }
+
     const updatedPlayer: PlayerState = {
       ...player,
       dropArea: remainingDrop,
@@ -1045,15 +2280,18 @@ export function resolvePendingPrompt(
       `[Descarte] ${prompt.sourceCard.name}: Recuperou ${chosenCards.map((c) => c.card.name).join(', ') || '0 cartas'} → Mão.`
     );
 
-    return processActionQueue(
+    const afterDrop = applyMillOnNonDrawAdd(
       {
         ...state,
         players: { ...state.players, [prompt.playerId]: updatedPlayer },
         pendingPrompt: null,
         logs,
       },
-      rng
+      prompt.playerId,
+      chosenCards.length
     );
+
+    return processActionQueue(afterDrop, rng);
   }
 
   if (
@@ -1067,22 +2305,34 @@ export function resolvePendingPrompt(
         .slice(0, prompt.maxPick)
     );
 
-    const chosenCards = player.eventArea.filter((c) => chosenSet.has(c.uid));
-    const remainingEvents = player.eventArea.filter(
+    const targetPid: PlayerId =
+      prompt.targetOwner === 'opponent'
+        ? getOpponentId(prompt.playerId)
+        : prompt.playerId;
+    const targetPlayer = state.players[targetPid];
+
+    const chosenCards = targetPlayer.eventArea.filter((c) =>
+      chosenSet.has(c.uid)
+    );
+    const remainingEvents = targetPlayer.eventArea.filter(
       (c) => !chosenSet.has(c.uid)
     );
 
-    const updatedPlayer: PlayerState = {
-      ...player,
+    const updatedTarget: PlayerState = {
+      ...targetPlayer,
       eventArea: remainingEvents,
       hand:
-        prompt.destination === 'hand'
-          ? [...player.hand, ...chosenCards]
-          : player.hand,
+        prompt.destination === 'hand' && targetPid === prompt.playerId
+          ? [...targetPlayer.hand, ...chosenCards]
+          : targetPlayer.hand,
       dropArea:
         prompt.destination === 'drop'
-          ? [...player.dropArea, ...chosenCards]
-          : player.dropArea,
+          ? [...targetPlayer.dropArea, ...chosenCards]
+          : targetPlayer.dropArea,
+      deck:
+        prompt.destination === 'deck-bottom'
+          ? [...targetPlayer.deck, ...chosenCards]
+          : targetPlayer.deck,
     };
 
     const followUpItems: QueuedEffectItem[] =
@@ -1096,25 +2346,40 @@ export function resolvePendingPrompt(
           }))
         : [];
 
-    const destText = prompt.destination === 'drop' ? 'Descarte' : 'Mão';
+    const destText =
+      prompt.destination === 'drop'
+        ? 'Descarte'
+        : prompt.destination === 'deck-bottom'
+          ? 'fundo do baralho'
+          : 'Mão';
+    const ownerLabel =
+      prompt.targetOwner === 'opponent'
+        ? 'Área de Eventos do oponente'
+        : 'Área de Eventos';
     const logs = appendEffectLog(
       state.logs,
       state.setNumber,
       state.phase,
       prompt.playerId,
-      `[Eventos] ${prompt.sourceCard.name}: Moveu ${chosenCards.map((c) => c.card.name).join(', ') || '0 cartas'} da Área de Eventos → ${destText}.`
+      `[Eventos] ${prompt.sourceCard.name}: Moveu ${chosenCards.map((c) => c.card.name).join(', ') || '0 cartas'} da ${ownerLabel} → ${destText}.`
     );
 
-    return processActionQueue(
-      {
-        ...state,
-        players: { ...state.players, [prompt.playerId]: updatedPlayer },
-        pendingPrompt: null,
-        actionQueue: [...followUpItems, ...state.actionQueue],
-        logs,
-      },
-      rng
-    );
+    let nextState: GameState = {
+      ...state,
+      players: { ...state.players, [targetPid]: updatedTarget },
+      pendingPrompt: null,
+      actionQueue: [...followUpItems, ...state.actionQueue],
+      logs,
+    };
+    if (prompt.destination === 'hand' && targetPid === prompt.playerId) {
+      nextState = applyMillOnNonDrawAdd(
+        nextState,
+        prompt.playerId,
+        chosenCards.length
+      );
+    }
+
+    return processActionQueue(nextState, rng);
   }
 
   if (prompt.type === 'CHOOSE_OPTION' && response.type === 'CHOOSE_OPTION') {
@@ -1127,6 +2392,7 @@ export function resolvePendingPrompt(
       id: nextEffectId('branch'),
       playerId: prompt.playerId,
       sourceCard: prompt.sourceCard,
+      sourceZone: prompt.sourceZone,
       trigger: 'ON_PLAY',
       action,
     }));

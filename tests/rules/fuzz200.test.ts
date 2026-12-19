@@ -1,14 +1,65 @@
 import { describe, expect, it } from 'vitest';
 import { PREBUILT_DECKS } from '../../shared/data/prebuiltDecks.js';
 import { executeBotStep } from '../../shared/engine/botAi.js';
+import { resolvePendingPrompt } from '../../shared/engine/effectResolver.js';
 import {
   applyMulligan,
   createInitialGameState,
 } from '../../shared/engine/rallyMachine.js';
-import type { GameState } from '../../shared/types/game.js';
+import type { Card } from '../../shared/types/card.js';
+import type { DeckList, GameState } from '../../shared/types/game.js';
 import { assertCardConservation, loadTestCards } from './invariants.js';
 
+function buildRandomMixedDeck(
+  allCards: Card[],
+  seed: number
+): DeckList {
+  let s = (seed * 2654435761) >>> 0;
+  const rand = (max: number) => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s % max;
+  };
+  const chars = allCards.filter((c) => c.cardType === 'Character');
+  const events = allCards.filter((c) => c.cardType === 'Event');
+  const eventTotal = rand(9); // 0..8 Events (official legal limit)
+  const charTotal = 40 - eventTotal;
+  const counts = new Map<string, number>();
+
+  for (let i = 0; i < charTotal; i++) {
+    const picked = chars[rand(chars.length)];
+    counts.set(picked.id, (counts.get(picked.id) ?? 0) + 1);
+  }
+  for (let i = 0; i < eventTotal; i++) {
+    const picked = events[rand(events.length)];
+    counts.set(picked.id, (counts.get(picked.id) ?? 0) + 1);
+  }
+
+  return {
+    id: `fuzz-mixed-${seed}`,
+    name: `Mixed Fuzz #${seed}`,
+    entries: Array.from(counts.entries()).map(([cardId, count]) => ({
+      cardId,
+      count,
+    })),
+  };
+}
+
 function stepBothBots(state: GameState): GameState {
+  if (state.pendingPrompt !== null) {
+    const p = state.pendingPrompt;
+    if (p.type === 'CHOOSE_OPTION') {
+      const opt = p.options.find((o) => !o.disabled) ?? p.options[0];
+      return resolvePendingPrompt(state, {
+        type: 'CHOOSE_OPTION',
+        optionId: opt.id,
+      });
+    }
+    return resolvePendingPrompt(state, {
+      type: 'SELECT_CARDS',
+      selectedUids: p.matchingUids.slice(0, p.maxPick),
+    });
+  }
+
   if (state.phase === 'MULLIGAN') {
     if (!state.players.p1.mulliganDone) {
       return applyMulligan(
@@ -59,8 +110,8 @@ function stepBothBots(state: GameState): GameState {
   };
 }
 
-describe('Fase 1.7 — Fuzz Test / Stress Test (200 Partidas Completas Bot vs Bot)', () => {
-  const { cardMap } = loadTestCards();
+describe('Fase 1.7 — Fuzz Test / Stress Test (350+ Partidas Completas Starter + Booster + Promo + Deck-Out)', () => {
+  const { cards, cardMap } = loadTestCards();
 
   it('simula 200 partidas completas com todas as combinações de decks mantendo invariante de 40 cartas e zero loops infinitos', () => {
     const TOTAL_MATCHES = 200;
@@ -144,6 +195,63 @@ describe('Fase 1.7 — Fuzz Test / Stress Test (200 Partidas Completas Bot vs Bo
       }
 
       expect(state.phase).toBe('GAME_OVER');
+      expect(state.winner).not.toBeNull();
+    }
+  });
+
+  it('simula 130 partidas completas com decks aleatórios mistos de TODAS as coleções (Starter + HV-P01 + HV-P02 + HV-PR)', () => {
+    const TOTAL_MIXED = 130;
+    const MAX_STEPS = 700;
+
+    for (let match = 0; match < TOTAL_MIXED; match++) {
+      const p1Deck = buildRandomMixedDeck(cards, match * 2 + 11);
+      const p2Deck = buildRandomMixedDeck(cards, match * 2 + 12);
+      const firstServer = match % 2 === 0 ? 'p1' : 'p2';
+
+      let state = createInitialGameState({
+        mode: 'vs-bot',
+        botDifficulty: match % 3 === 0 ? 'easy' : 'normal',
+        p1Deck,
+        p2Deck,
+        cardMap,
+        firstServer,
+      });
+      assertCardConservation(state);
+
+      // Force short/empty deck on every 5th match to stress Deck-Out with Booster/Promo skills!
+      if (match % 5 === 0) {
+        state = stepBothBots(state);
+        state = stepBothBots(state);
+        const keep = match % 10 === 0 ? 0 : 2;
+        state = {
+          ...state,
+          players: {
+            p1: {
+              ...state.players.p1,
+              dropArea: [...state.players.p1.dropArea, ...state.players.p1.deck.slice(keep)],
+              deck: state.players.p1.deck.slice(0, keep),
+            },
+            p2: {
+              ...state.players.p2,
+              dropArea: [...state.players.p2.dropArea, ...state.players.p2.deck.slice(keep)],
+              deck: state.players.p2.deck.slice(0, keep),
+            },
+          },
+        };
+        assertCardConservation(state);
+      }
+
+      let steps = 0;
+      while (state.phase !== 'GAME_OVER' && steps < MAX_STEPS) {
+        steps++;
+        state = stepBothBots(state);
+        assertCardConservation(state);
+      }
+
+      expect(
+        state.phase,
+        `Mixed Match #${match + 1} exceeded ${MAX_STEPS} steps (phase=${state.phase}, prompt=${state.pendingPrompt?.type ?? 'none'})`
+      ).toBe('GAME_OVER');
       expect(state.winner).not.toBeNull();
     }
   });

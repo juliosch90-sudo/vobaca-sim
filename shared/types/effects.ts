@@ -15,6 +15,8 @@ export interface CardFilterSpec {
   school?: string;
   cardType?: 'Character' | 'Event';
   names?: string[];
+  positions?: string[];
+  noAbility?: boolean;
   label: string;
 }
 
@@ -25,6 +27,10 @@ export interface ChoiceOptionDef {
   requiresGuts?: { count: number; zones?: GutsZoneKey[] };
   requiresHandCards?: number;
   requiresHandFilter?: CardFilterSpec;
+  /** Mandatory deck-top cost (official FAQ: cannot activate if deck has fewer than N cards). */
+  requiresDeckCards?: number;
+  /** Optional prerequisite checking cards in opponent's Event Area. */
+  requiresOpponentEventCards?: { count: number; filter?: CardFilterSpec };
   actions: EffectAction[];
 }
 
@@ -67,6 +73,110 @@ export type EffectAction =
       type: 'SET_OPPONENT_MAX_BLOCKERS';
       maxBlockers: number;
       requireCombo?: { tossName: string; attackName: string };
+    }
+  | {
+      type: 'SET_CARD_ALIAS';
+      aliasName: string;
+      zone: GutsZoneKey;
+    }
+  | {
+      type: 'DEFLECTION';
+      amount: number;
+    }
+  | {
+      type: 'SET_FEINT';
+      power: number;
+    }
+  | {
+      type: 'SETTER_DUMP';
+      power: number;
+    }
+  | {
+      type: 'MILL_TOP_DECK';
+      count: number;
+      isCost?: boolean;
+      matchAllFilter?: CardFilterSpec;
+      onAllMatchedActions?: EffectAction[];
+    }
+  | {
+      type: 'PAY_GUTS_CHECK_FILTER';
+      count: number;
+      zones?: GutsZoneKey[];
+      filter: CardFilterSpec;
+      onMatchedActions: EffectAction[];
+    }
+  | {
+      type: 'SHUFFLE_OPPONENT_HAND_DRAW';
+      drawCount: number;
+    }
+  | {
+      type: 'OPPONENT_DISCARD_HAND';
+      minOppHand: number;
+      count: number;
+    }
+  | {
+      type: 'DRAW_UNTIL_HAND';
+      targetSize: number;
+    }
+  | {
+      type: 'ZERO_CARD_STATS';
+      zone?: GutsZoneKey;
+    }
+  | {
+      type: 'SET_STAT_VALUE';
+      stat: PowerStatKey;
+      value: number;
+      minCurrentPower?: number;
+      requireSchool?: string;
+      note?: string;
+    }
+  | {
+      type: 'SET_OPPONENT_DEBUFF';
+      receivePenalty?: number;
+      silenceReceiveAndSet?: boolean;
+      minBlockRequired?: number;
+      millOnNonDrawAdd?: number;
+      silenceOwnCharacterName?: string;
+    }
+  | {
+      type: 'CONDITIONAL_OPP_EVENT_MODIFIER';
+      phaseTags: string[];
+      minCount: number;
+      actions: EffectAction[];
+    }
+  | {
+      type: 'SELECT_FROM_OPPONENT_EVENT_AREA';
+      minPick: number;
+      maxPick: number;
+      destination: 'drop' | 'deck-bottom';
+      filter?: CardFilterSpec;
+      promptTitle: string;
+      promptDescription?: string;
+      onSelectedActions?: EffectAction[];
+    }
+  | {
+      type: 'SWAP_SIDE_BLOCKER_FROM_DROP';
+      cardName: string;
+      setBlockValue: number;
+    }
+  | {
+      type: 'PLAY_FROM_DROP_AS_SIDE_BLOCKER';
+      filter: CardFilterSpec;
+      promptTitle: string;
+      promptDescription?: string;
+    }
+  | {
+      type: 'ADD_GUTS_SAME_AFFILIATION_TO_HAND';
+      count: number;
+      maxHandSize: number;
+    }
+  | {
+      type: 'ENTER_COURT_FROM_HAND';
+      cardUid: string;
+    }
+  | {
+      type: 'DISCARD_SELF_FROM_HAND';
+      cardUid: string;
     }
   | {
       type: 'SEARCH_TOP_DECK';
@@ -162,7 +272,7 @@ export type PendingPrompt =
       matchingUids: string[];
       minPick: number;
       maxPick: number;
-      destination: 'hand';
+      destination: 'hand' | 'side-blocker';
     }
   | {
       promptId: string;
@@ -176,7 +286,8 @@ export type PendingPrompt =
       matchingUids: string[];
       minPick: number;
       maxPick: number;
-      destination: 'hand' | 'drop';
+      destination: 'hand' | 'drop' | 'deck-bottom';
+      targetOwner?: 'self' | 'opponent';
       onSelectedActions?: EffectAction[];
     }
   | {
@@ -184,6 +295,7 @@ export type PendingPrompt =
       type: 'CHOOSE_OPTION';
       playerId: PlayerId;
       sourceCard: Card;
+      sourceZone?: GutsZoneKey;
       title: string;
       description: string;
       options: (ChoiceOptionDef & {
@@ -202,7 +314,15 @@ export interface ParsedSkillResult {
   hasUnmappedLogic: boolean;
   condition?: {
     maxOpponentOffense?: number;
+    minOpponentOffense?: number;
+    maxOpponentHand?: number;
+    maxSelfHand?: number;
+    requireAllCharactersSchool?: string;
+    requireOddGutsInZone?: GutsZoneKey;
+    requireEnteredFromHand?: boolean;
+    requireSideBlocker?: boolean;
     requireTossNames?: string[];
+    requireTossSchoolPos?: { school: string; position: string };
   };
   summary: string;
 }

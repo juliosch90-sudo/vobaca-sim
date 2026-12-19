@@ -36,6 +36,8 @@ export type GutsZoneKey =
 export interface CardInstance {
   uid: string;
   card: Card;
+  /** Temporary chosen card name for Dual-Name characters (active until End Phase). */
+  aliasName?: string;
 }
 
 export interface DeckEntry {
@@ -96,9 +98,24 @@ export interface PhasePowerModifiers {
   attackBuff: number;
   blockBuff: number;
   stuffedOverride: number | null;
+  feintOverride: number | null;
+  statOverrides: {
+    serve?: number;
+    receive?: number;
+    toss?: number;
+    attack?: number;
+    block?: number;
+  };
+  zeroedCardUids: string[];
+  silencedCharacterNames: string[];
   opponentNextAttackPenalty: number;
   opponentNextTossPenalty: number;
+  opponentNextReceivePenalty: number;
   opponentNextMaxBlockers: number | null;
+  opponentNextCannotBlock: boolean;
+  opponentNextMinBlockRequired: number | null;
+  opponentNextSilenceReceiveAndSet: boolean;
+  opponentNextMillOnNonDrawAdd: number;
 }
 
 export interface RallyLogEntry {
@@ -133,6 +150,17 @@ export interface CurrentVolleyTracker {
   activeBlockSlots: number[];
 }
 
+export interface PlayerPendingDebuffs {
+  attackPenalty: number;
+  tossPenalty: number;
+  receivePenalty: number;
+  maxBlockers: number | null;
+  cannotBlock: boolean;
+  minBlockRequired: number | null;
+  silenceReceiveAndSet: boolean;
+  millOnNonDrawAdd: number;
+}
+
 export interface GameState {
   mode: GameMode;
   botDifficulty: BotDifficulty;
@@ -146,10 +174,7 @@ export interface GameState {
   playedCharacterThisPhase: boolean;
   volley: CurrentVolleyTracker;
   modifiers: PhasePowerModifiers;
-  pendingDebuffs: Record<
-    PlayerId,
-    { attackPenalty: number; tossPenalty: number; maxBlockers: number | null }
-  >;
+  pendingDebuffs: Record<PlayerId, PlayerPendingDebuffs>;
   players: Record<PlayerId, PlayerState>;
   actionQueue: QueuedEffectItem[];
   pendingPrompt: PendingPrompt | null;

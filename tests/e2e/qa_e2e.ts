@@ -122,12 +122,12 @@ async function run() {
     await nameInput.fill('QA Custom Karasuno');
     const searchInput = page1.locator('input[placeholder*="Buscar nome"]');
 
-    // Filter to HV-P01-060-EN (Booster card with pending [Deflection (2)]) -> must show Skill Manual badge!
+    // Filter to HV-P01-060-EN (Booster card [Deflection (2)]) -> now 100% automated (0 Skill Manual badges)!
     await searchInput.fill('HV-P01-060-EN');
     await page1.waitForTimeout(150);
     assert(
-      (await page1.locator('[data-testid="manual-skill-badge"]').count()) >= 1,
-      'Carta pendente de Booster (HV-P01-060-EN) deve exibir badge "Skill Manual" no Deckbuilder'
+      (await page1.locator('[data-testid="manual-skill-badge"]').count()) === 0,
+      'Todas as 344 cartas devem estar automatizadas (0 badges Skill Manual)'
     );
     await page1.locator('div.group.relative.flex.cursor-pointer').first().click();
 
@@ -201,11 +201,15 @@ async function run() {
     );
     await persistedDeckBtn.click();
     await page1.locator('[data-testid="mode-card-online"]').click();
-    await page1.waitForSelector('[data-testid="online-manual-skills-warning"]', {
+    await page1.waitForSelector('[data-testid="online-lobby-panel"]', {
       timeout: 5000,
     });
+    assert(
+      (await page1.locator('[data-testid="online-manual-skills-warning"]').count()) === 0,
+      'Com 100% das cartas automatizadas, nenhum aviso de Skill Manual deve aparecer no Lobby Online'
+    );
     console.log(
-      '[E2E] ✔ 2. Deckbuilder validado (>4 cópias, bloqueio 9 Eventos, 40/40 persistido, badge Skill Manual + aviso no Lobby Online)'
+      '[E2E] ✔ 2. Deckbuilder validado (>4 cópias, bloqueio 9 Eventos, 40/40 persistido, 100% cartas automatizadas)'
     );
     passedChecks++;
 

@@ -57,10 +57,10 @@ export function executeBotStep(state: GameState): GameState {
     .filter((x) => x.info.playable);
 
   const playableChars = playableHand.filter(
-    (x) => x.inst.card.cardType === 'Character'
+    (x) => x.inst.card.cardType === 'Character' && x.info.hint !== 'event'
   );
   const playableEvents = playableHand.filter(
-    (x) => x.inst.card.cardType === 'Event'
+    (x) => x.inst.card.cardType === 'Event' || x.info.hint === 'event'
   );
   const isEasy = state.botDifficulty === 'easy';
 
@@ -207,8 +207,14 @@ export function executeBotStep(state: GameState): GameState {
         .map((c) => c.card.stats.receive ?? 0)
     );
 
+    const requiredBlock = Math.max(
+      state.incomingOffense,
+      state.pendingDebuffs[botId].minBlockRequired ?? 0
+    );
+
     if (
-      bestBlockSum >= state.incomingOffense &&
+      !state.pendingDebuffs[botId].cannotBlock &&
+      bestBlockSum >= requiredBlock &&
       (bestReceiver < state.incomingOffense || uniqueBlockers.length <= 2)
     ) {
       return chooseDefenseMode(state, 'BLOCK');

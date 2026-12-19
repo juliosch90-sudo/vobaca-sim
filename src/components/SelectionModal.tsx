@@ -155,8 +155,13 @@ export function SelectionModal() {
         : prompt.type === 'SELECT_FROM_EVENT_AREA'
           ? prompt.destination === 'drop'
             ? 'DESCARTE'
-            : 'PARA MÃO'
-          : 'PARA MÃO';
+            : prompt.destination === 'deck-bottom'
+              ? 'FUNDO'
+              : 'PARA MÃO'
+          : prompt.type === 'SELECT_FROM_DROP' &&
+              prompt.destination === 'side-blocker'
+            ? 'SIDE BLOCKER'
+            : 'PARA MÃO';
 
   const nonMatchLabel =
     prompt.type === 'SEARCH_TOP_DECK'

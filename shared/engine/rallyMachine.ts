@@ -12,12 +12,22 @@ import type {
   PlayabilityInfo,
   PlayerCourt,
   PlayerId,
+  PlayerPendingDebuffs,
   PlayerState,
   RallyLogEntry,
   RallyPhase,
   RandomIntFn,
 } from '../types/game.js';
-import { enqueueTriggerEffects } from './effectResolver.js';
+import {
+  enqueueDirectAction,
+  enqueueTriggerEffects,
+  getEffectiveCardName,
+} from './effectResolver.js';
+import {
+  getDualNameOptions,
+  getHandSkillPhases,
+  parseCardSkill,
+} from './skillParser.js';
 
 const STARTING_HAND_SIZE = 6;
 const SCORE_AREA_SETUP_COUNT = 2;
@@ -46,9 +56,43 @@ export function emptyModifiers(): PhasePowerModifiers {
     attackBuff: 0,
     blockBuff: 0,
     stuffedOverride: null,
+    feintOverride: null,
+    statOverrides: {},
+    zeroedCardUids: [],
+    silencedCharacterNames: [],
     opponentNextAttackPenalty: 0,
     opponentNextTossPenalty: 0,
+    opponentNextReceivePenalty: 0,
     opponentNextMaxBlockers: null,
+    opponentNextCannotBlock: false,
+    opponentNextMinBlockRequired: null,
+    opponentNextSilenceReceiveAndSet: false,
+    opponentNextMillOnNonDrawAdd: 0,
+  };
+}
+
+export function emptyPendingDebuffs(): PlayerPendingDebuffs {
+  return {
+    attackPenalty: 0,
+    tossPenalty: 0,
+    receivePenalty: 0,
+    maxBlockers: null,
+    cannotBlock: false,
+    minBlockRequired: null,
+    silenceReceiveAndSet: false,
+    millOnNonDrawAdd: 0,
+  };
+}
+
+function clearAliasesOnCourt(court: PlayerCourt): PlayerCourt {
+  const clean = (s: CardInstance[]) =>
+    s.map((c) => (c.aliasName ? { ...c, aliasName: undefined } : c));
+  return {
+    serve: clean(court.serve),
+    receive: clean(court.receive),
+    toss: clean(court.toss),
+    attack: clean(court.attack),
+    block: [clean(court.block[0]), clean(court.block[1]), clean(court.block[2])],
   };
 }
 
@@ -275,8 +319,8 @@ export function createInitialGameState(params: {
     volley: emptyVolley(),
     modifiers: emptyModifiers(),
     pendingDebuffs: {
-      p1: { attackPenalty: 0, tossPenalty: 0, maxBlockers: null },
-      p2: { attackPenalty: 0, tossPenalty: 0, maxBlockers: null },
+      p1: emptyPendingDebuffs(),
+      p2: emptyPendingDebuffs(),
     },
     players: { p1, p2 },
     actionQueue: [],
@@ -420,41 +464,61 @@ export function computeLivePowers(state: GameState): LivePowerSnapshot {
       ? topCard(active.court.attack)
       : null;
 
+  const isZeroed = (inst: CardInstance | null): boolean =>
+    inst !== null && state.modifiers.zeroedCardUids.includes(inst.uid);
+
+  const rawServeBase =
+    serveTop && !isZeroed(serveTop) ? (serveTop.card.stats.serve ?? 0) : 0;
   const servePower = serveTop
-    ? Math.max(0, (serveTop.card.stats.serve ?? 0) + state.modifiers.serveBuff)
+    ? state.modifiers.statOverrides.serve !== undefined
+      ? Math.max(0, state.modifiers.statOverrides.serve)
+      : Math.max(0, rawServeBase + state.modifiers.serveBuff)
     : 0;
+
+  const rawReceiveBase =
+    receiveTop && !isZeroed(receiveTop) ? (receiveTop.card.stats.receive ?? 0) : 0;
   const receivePower = receiveTop
-    ? Math.max(
-        0,
-        (receiveTop.card.stats.receive ?? 0) + state.modifiers.receiveBuff
-      )
+    ? state.modifiers.statOverrides.receive !== undefined
+      ? Math.max(0, state.modifiers.statOverrides.receive)
+      : Math.max(
+          0,
+          rawReceiveBase + state.modifiers.receiveBuff - debuff.receivePenalty
+        )
     : 0;
+
+  const rawTossBase =
+    tossTop && !isZeroed(tossTop) ? (tossTop.card.stats.toss ?? 0) : 0;
   const tossPower = tossTop
-    ? Math.max(
-        0,
-        (tossTop.card.stats.toss ?? 0) +
-          state.modifiers.tossBuff -
-          debuff.tossPenalty
-      )
+    ? state.modifiers.statOverrides.toss !== undefined
+      ? Math.max(0, state.modifiers.statOverrides.toss)
+      : Math.max(0, rawTossBase + state.modifiers.tossBuff - debuff.tossPenalty)
     : 0;
-  const rawAttack = attackTop
-    ? (attackTop.card.stats.attack ?? 0) +
-      state.modifiers.attackBuff -
-      debuff.attackPenalty
+
+  const rawAttackBase =
+    attackTop && !isZeroed(attackTop) ? (attackTop.card.stats.attack ?? 0) : 0;
+  const attackPower = attackTop
+    ? state.modifiers.statOverrides.attack !== undefined
+      ? Math.max(0, state.modifiers.statOverrides.attack)
+      : Math.max(
+          0,
+          rawAttackBase + state.modifiers.attackBuff - debuff.attackPenalty
+        )
     : 0;
-  const attackPower = attackTop ? Math.max(0, rawAttack) : 0;
 
   const activeBlockCards = state.volley.activeBlockSlots
     .map((idx) => topCard(active.court.block[idx]))
     .filter((c): c is CardInstance => c !== null);
 
   const baseBlockSum = activeBlockCards.reduce(
-    (sum, inst) => sum + (inst.card.stats.block ?? 0),
+    (sum, inst) =>
+      sum + (isZeroed(inst) ? 0 : (inst.card.stats.block ?? 0)),
     0
   );
   const blockPower =
     activeBlockCards.length > 0
-      ? Math.max(0, baseBlockSum + state.modifiers.blockBuff)
+      ? state.modifiers.statOverrides.block !== undefined
+        ? Math.max(0, state.modifiers.statOverrides.block)
+        : Math.max(0, baseBlockSum + state.modifiers.blockBuff)
       : 0;
 
   let totalOffensePower = 0;
@@ -463,16 +527,23 @@ export function computeLivePowers(state: GameState): LivePowerSnapshot {
   } else if (state.phase === 'TOSS') {
     totalOffensePower = tossPower;
   } else if (state.phase === 'ATTACK') {
-    totalOffensePower = tossPower + attackPower;
+    totalOffensePower =
+      state.modifiers.feintOverride !== null
+        ? state.modifiers.feintOverride
+        : tossPower + attackPower;
   } else {
     totalOffensePower = state.incomingOffense;
   }
 
   const maxBlockersAllowed = debuff.maxBlockers ?? 3;
+  const requiredBlockDefense = Math.max(
+    state.incomingOffense,
+    debuff.minBlockRequired ?? 0
+  );
   const isStuffBlock =
     state.phase === 'BLOCK' &&
     activeBlockCards.length > 0 &&
-    blockPower >= state.incomingOffense;
+    blockPower >= requiredBlockDefense;
   const oneTouchRemaining: number | null = null;
 
   let canConfirmPhase = false;
@@ -565,6 +636,23 @@ export function getCardPlayability(
     };
   }
 
+  const handPhases = getHandSkillPhases(card);
+  const canUseHandSkillNow =
+    (state.phase === 'RECEIVE' && handPhases.includes('RECEIVE')) ||
+    (state.phase === 'BLOCK' &&
+      state.incomingSource === 'ATTACK' &&
+      handPhases.includes('BLOCK'));
+
+  const isNameBlocked = (forbiddenNames: (string | null | undefined)[]): boolean => {
+    const blocked = new Set(forbiddenNames.filter((n): n is string => Boolean(n)));
+    const dual = getDualNameOptions(card);
+    if (dual) {
+      // Playable as long as at least one selectable name is not forbidden
+      return dual.every((n) => blocked.has(n));
+    }
+    return blocked.has(card.name);
+  };
+
   if (state.phase === 'SERVE') {
     if (state.playedCharacterThisPhase) {
       return { playable: false, reason: 'Sacador já posicionado nesta fase' };
@@ -581,13 +669,26 @@ export function getCardPlayability(
   }
 
   if (state.phase === 'RECEIVE') {
-    if (state.playedCharacterThisPhase) {
-      return { playable: false, reason: 'Recebedor já posicionado nesta fase' };
+    if (state.playedCharacterThisPhase || card.stats.receive === null) {
+      if (canUseHandSkillNow) {
+        return {
+          playable: true,
+          hint: 'event',
+          reason: `Habilidade [Receive Phase][Hand] disponível (descarte da mão)`,
+        };
+      }
+      return {
+        playable: false,
+        reason: state.playedCharacterThisPhase
+          ? 'Recebedor já posicionado nesta fase'
+          : 'Sem atributo de Recepção (RCV)',
+      };
     }
-    if (card.stats.receive === null) {
-      return { playable: false, reason: 'Sem atributo de Recepção (RCV)' };
-    }
-    const effective = card.stats.receive + state.modifiers.receiveBuff;
+    const debuffRcv = state.pendingDebuffs[playerId].receivePenalty;
+    const effective = Math.max(
+      0,
+      card.stats.receive + state.modifiers.receiveBuff - debuffRcv
+    );
     return {
       playable: true,
       hint: effective >= state.incomingOffense ? 'sufficient' : 'needs-boost',
@@ -609,10 +710,7 @@ export function getCardPlayability(
     if (card.stats.toss === null) {
       return { playable: false, reason: 'Sem atributo de Levantamento (SET)' };
     }
-    if (
-      state.volley.receiveCharacterName &&
-      state.volley.receiveCharacterName === card.name
-    ) {
+    if (isNameBlocked([state.volley.receiveCharacterName])) {
       return {
         playable: false,
         reason: `Regra oficial: não pode repetir "${card.name}" de Recepção → Levantamento`,
@@ -633,10 +731,7 @@ export function getCardPlayability(
     if (card.stats.attack === null) {
       return { playable: false, reason: 'Sem atributo de Ataque (ATK)' };
     }
-    if (
-      state.volley.tossCharacterName &&
-      state.volley.tossCharacterName === card.name
-    ) {
+    if (isNameBlocked([state.volley.tossCharacterName])) {
       return {
         playable: false,
         reason: `Regra oficial: não pode repetir "${card.name}" de Levantamento → Ataque`,
@@ -657,26 +752,42 @@ export function getCardPlayability(
         reason: 'Não é permitido bloquear contra Saque ou retorno de Bloqueio',
       };
     }
-    if (powers.activeBlockerCount >= powers.maxBlockersAllowed) {
-      return {
-        playable: false,
-        reason: `Limite de ${powers.maxBlockersAllowed} bloqueador(es) atingido`,
-      };
-    }
-    if (card.stats.block === null) {
-      return { playable: false, reason: 'Sem atributo de Bloqueio (BLK)' };
-    }
     const activeBlockerNames = state.volley.activeBlockSlots
-      .map((idx) => topCard(player.court.block[idx])?.card.name)
-      .filter(Boolean);
-    if (activeBlockerNames.includes(card.name)) {
+      .map((idx) => {
+        const t = topCard(player.court.block[idx]);
+        return t ? getEffectiveCardName(t) : null;
+      })
+      .filter((n): n is string => Boolean(n));
+
+    const cannotEnterBlockCourt =
+      powers.activeBlockerCount >= powers.maxBlockersAllowed ||
+      card.stats.block === null ||
+      isNameBlocked(activeBlockerNames);
+
+    if (cannotEnterBlockCourt) {
+      if (canUseHandSkillNow) {
+        return {
+          playable: true,
+          hint: 'event',
+          reason: `Habilidade [Block Phase][Hand] disponível (descarte da mão)`,
+        };
+      }
+      if (powers.activeBlockerCount >= powers.maxBlockersAllowed) {
+        return {
+          playable: false,
+          reason: `Limite de ${powers.maxBlockersAllowed} bloqueador(es) atingido`,
+        };
+      }
+      if (card.stats.block === null) {
+        return { playable: false, reason: 'Sem atributo de Bloqueio (BLK)' };
+      }
       return {
         playable: false,
         reason: `Regra oficial: "${card.name}" já está bloqueando nesta fase`,
       };
     }
 
-    const nextBlock = powers.blockPower + card.stats.block;
+    const nextBlock = powers.blockPower + (card.stats.block ?? 0);
     return {
       playable: true,
       hint: nextBlock >= state.incomingOffense ? 'sufficient' : 'needs-boost',
@@ -765,6 +876,95 @@ export function playCardFromHand(
       instance.card,
       phaseTrigger,
       fallbackZone,
+      rng
+    );
+  }
+
+  // Handle [Receive Phase][Hand] / [Block Phase][Hand] character abilities!
+  const handPhases = getHandSkillPhases(instance.card);
+  const handSkillApplies =
+    (state.phase === 'RECEIVE' && handPhases.includes('RECEIVE')) ||
+    (state.phase === 'BLOCK' &&
+      state.incomingSource === 'ATTACK' &&
+      handPhases.includes('BLOCK'));
+
+  if (handSkillApplies) {
+    const powersNow = computeLivePowers(state);
+    const activeBlkNames = state.volley.activeBlockSlots
+      .map((idx) => {
+        const t = topCard(player.court.block[idx]);
+        return t ? getEffectiveCardName(t) : null;
+      })
+      .filter((n): n is string => Boolean(n));
+    const canAlsoEnterCourt =
+      (state.phase === 'RECEIVE' &&
+        !state.playedCharacterThisPhase &&
+        instance.card.stats.receive !== null) ||
+      (state.phase === 'BLOCK' &&
+        powersNow.activeBlockerCount < powersNow.maxBlockersAllowed &&
+        instance.card.stats.block !== null &&
+        !activeBlkNames.includes(instance.card.name));
+
+    const parsedHand = parseCardSkill(instance.card);
+
+    if (!canAlsoEnterCourt) {
+      // Only [Hand] activation is legal -> discard self and resolve hand skill immediately!
+      const discardedPlayer: PlayerState = {
+        ...updatedPlayer,
+        dropArea: [...updatedPlayer.dropArea, instance],
+      };
+      const handLogs = appendLog(
+        logs,
+        createLog(
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Hand] ${player.name} descartou ${instance.card.name} da mão para ativar sua habilidade.`
+        )
+      );
+      return enqueueTriggerEffects(
+        {
+          ...state,
+          players: { ...state.players, [playerId]: discardedPlayer },
+          logs: handLogs,
+        },
+        playerId,
+        instance.card,
+        'ON_PLAY',
+        state.phase === 'BLOCK' ? 'block0' : 'receive',
+        rng
+      );
+    }
+
+    // Both playing onto court and activating [Hand] skill are legal -> prompt player!
+    return enqueueDirectAction(
+      state,
+      playerId,
+      instance.card,
+      {
+        type: 'CHOOSE_OPTION',
+        promptTitle: `${instance.card.name} — Como jogar esta carta?`,
+        promptDescription:
+          'Você pode posicionar este personagem em quadra OU descartá-lo da mão para usar sua habilidade [Hand].',
+        options: [
+          {
+            id: 'use_hand_skill',
+            label: `Usar Habilidade [Hand] (Descartar da mão)`,
+            description: parsedHand.summary,
+            actions: [
+              { type: 'DISCARD_SELF_FROM_HAND', cardUid: instance.uid },
+              ...parsedHand.actions,
+            ],
+          },
+          {
+            id: 'enter_court',
+            label: `Jogar em Quadra (${state.phase === 'BLOCK' ? `BLK ${instance.card.stats.block}` : `RCV ${instance.card.stats.receive}`})`,
+            description: 'Posiciona este personagem na área da quadra.',
+            actions: [{ type: 'ENTER_COURT_FROM_HAND', cardUid: instance.uid }],
+          },
+        ],
+      },
+      state.phase === 'BLOCK' ? 'block0' : 'receive',
       rng
     );
   }
@@ -879,13 +1079,15 @@ export function playCardFromHand(
     logs,
   };
 
+  const isSideBlocker = sourceZone === 'block1' || sourceZone === 'block2';
   let afterEffects = enqueueTriggerEffects(
     stateAfterPlacement,
     playerId,
     instance.card,
     trigger,
     sourceZone,
-    rng
+    rng,
+    { enteredFromHand: true, isSideBlocker }
   );
 
   // Reactive court trigger: Lev Haiba (HV-D02-004-EN) in Attack Area triggers when a character enters Block Area!
@@ -940,7 +1142,10 @@ export function chooseDefenseMode(
   const activePlayer = state.players[activeId];
 
   if (mode === 'BLOCK') {
-    if (state.incomingSource !== 'ATTACK') {
+    if (
+      state.incomingSource !== 'ATTACK' ||
+      state.pendingDebuffs[activeId].cannotBlock
+    ) {
       return state;
     }
     const logs = appendLog(
@@ -1003,8 +1208,13 @@ export function advancePhase(
     if (!powers.canConfirmPhase) return state;
 
     const oppDraw = drawFromDeck(oppPlayer, TURN_DRAW_COUNT, rng);
+    const clearedSelf: PlayerState = {
+      ...activePlayer,
+      court: clearAliasesOnCourt(activePlayer.court),
+    };
     const nextPendingDebuffs = {
       ...state.pendingDebuffs,
+      [activeId]: emptyPendingDebuffs(),
       [oppId]: {
         attackPenalty:
           state.pendingDebuffs[oppId].attackPenalty +
@@ -1012,7 +1222,25 @@ export function advancePhase(
         tossPenalty:
           state.pendingDebuffs[oppId].tossPenalty +
           state.modifiers.opponentNextTossPenalty,
-        maxBlockers: state.pendingDebuffs[oppId].maxBlockers,
+        receivePenalty:
+          state.pendingDebuffs[oppId].receivePenalty +
+          state.modifiers.opponentNextReceivePenalty,
+        maxBlockers:
+          state.modifiers.opponentNextMaxBlockers ??
+          state.pendingDebuffs[oppId].maxBlockers,
+        cannotBlock:
+          state.modifiers.opponentNextCannotBlock ||
+          state.pendingDebuffs[oppId].cannotBlock,
+        minBlockRequired:
+          state.modifiers.opponentNextMinBlockRequired ??
+          state.pendingDebuffs[oppId].minBlockRequired,
+        silenceReceiveAndSet:
+          state.modifiers.opponentNextSilenceReceiveAndSet ||
+          state.pendingDebuffs[oppId].silenceReceiveAndSet,
+        millOnNonDrawAdd: Math.max(
+          state.pendingDebuffs[oppId].millOnNonDrawAdd,
+          state.modifiers.opponentNextMillOnNonDrawAdd
+        ),
       },
     };
     const logs = appendLog(
@@ -1037,6 +1265,7 @@ export function advancePhase(
       pendingDebuffs: nextPendingDebuffs,
       players: {
         ...state.players,
+        [activeId]: clearedSelf,
         [oppId]: oppDraw.player,
       },
       logs,
@@ -1062,8 +1291,16 @@ export function advancePhase(
       playedCharacterThisPhase: false,
       modifiers: {
         ...emptyModifiers(),
+        silencedCharacterNames: state.modifiers.silencedCharacterNames,
         opponentNextAttackPenalty: state.modifiers.opponentNextAttackPenalty,
+        opponentNextTossPenalty: state.modifiers.opponentNextTossPenalty,
+        opponentNextReceivePenalty: state.modifiers.opponentNextReceivePenalty,
         opponentNextMaxBlockers: state.modifiers.opponentNextMaxBlockers,
+        opponentNextCannotBlock: state.modifiers.opponentNextCannotBlock,
+        opponentNextMinBlockRequired: state.modifiers.opponentNextMinBlockRequired,
+        opponentNextSilenceReceiveAndSet:
+          state.modifiers.opponentNextSilenceReceiveAndSet,
+        opponentNextMillOnNonDrawAdd: state.modifiers.opponentNextMillOnNonDrawAdd,
       },
       logs,
     };
@@ -1075,13 +1312,20 @@ export function advancePhase(
     const nextPendingDebuffs = {
       ...state.pendingDebuffs,
       [oppId]: {
+        ...state.pendingDebuffs[oppId],
         attackPenalty:
           state.pendingDebuffs[oppId].attackPenalty +
           state.modifiers.opponentNextAttackPenalty,
         tossPenalty:
           state.pendingDebuffs[oppId].tossPenalty +
           state.modifiers.opponentNextTossPenalty,
-        maxBlockers: state.pendingDebuffs[oppId].maxBlockers,
+        receivePenalty:
+          state.pendingDebuffs[oppId].receivePenalty +
+          state.modifiers.opponentNextReceivePenalty,
+        millOnNonDrawAdd: Math.max(
+          state.pendingDebuffs[oppId].millOnNonDrawAdd,
+          state.modifiers.opponentNextMillOnNonDrawAdd
+        ),
       },
     };
 
@@ -1102,6 +1346,12 @@ export function advancePhase(
       modifiers: {
         ...emptyModifiers(),
         tossBuff: state.modifiers.tossBuff,
+        silencedCharacterNames: state.modifiers.silencedCharacterNames,
+        opponentNextCannotBlock: state.modifiers.opponentNextCannotBlock,
+        opponentNextMinBlockRequired: state.modifiers.opponentNextMinBlockRequired,
+        opponentNextSilenceReceiveAndSet:
+          state.modifiers.opponentNextSilenceReceiveAndSet,
+        opponentNextMillOnNonDrawAdd: state.modifiers.opponentNextMillOnNonDrawAdd,
       },
       pendingDebuffs: nextPendingDebuffs,
       logs,
@@ -1112,17 +1362,68 @@ export function advancePhase(
     if (!powers.canConfirmPhase) return state;
 
     const totalAttack = powers.totalOffensePower;
+    const oppCannotBlock = state.modifiers.opponentNextCannotBlock;
+    const clearedSelf: PlayerState = {
+      ...activePlayer,
+      court: clearAliasesOnCourt(activePlayer.court),
+    };
 
-    // End Phase: clear active player's turn debuffs and apply any blocker limit to opponent
+    // End Phase: clear active player's turn debuffs and apply next-turn debuffs to opponent
     const nextPendingDebuffs = {
       ...state.pendingDebuffs,
-      [activeId]: { attackPenalty: 0, tossPenalty: 0, maxBlockers: null },
+      [activeId]: emptyPendingDebuffs(),
       [oppId]: {
-        attackPenalty: state.pendingDebuffs[oppId].attackPenalty,
-        tossPenalty: state.pendingDebuffs[oppId].tossPenalty,
+        attackPenalty:
+          state.pendingDebuffs[oppId].attackPenalty +
+          state.modifiers.opponentNextAttackPenalty,
+        tossPenalty:
+          state.pendingDebuffs[oppId].tossPenalty +
+          state.modifiers.opponentNextTossPenalty,
+        receivePenalty:
+          state.pendingDebuffs[oppId].receivePenalty +
+          state.modifiers.opponentNextReceivePenalty,
         maxBlockers: state.modifiers.opponentNextMaxBlockers,
+        cannotBlock: oppCannotBlock,
+        minBlockRequired: state.modifiers.opponentNextMinBlockRequired,
+        silenceReceiveAndSet: state.modifiers.opponentNextSilenceReceiveAndSet,
+        millOnNonDrawAdd: Math.max(
+          state.pendingDebuffs[oppId].millOnNonDrawAdd,
+          state.modifiers.opponentNextMillOnNonDrawAdd
+        ),
       },
     };
+
+    if (oppCannotBlock) {
+      // [Feint (N)]: opponent cannot play characters into Block Area -> enters Draw Phase + RECEIVE directly!
+      const oppDraw = drawFromDeck(oppPlayer, TURN_DRAW_COUNT, rng);
+      const logs = appendLog(
+        state.logs,
+        createLog(
+          state.setNumber,
+          'ATTACK',
+          activeId,
+          `${activePlayer.name} atacou com [Feint] Poder ${totalAttack} (Bloqueio adversário bloqueado)! ${oppPlayer.name} comprou ${oppDraw.drawn.length} carta e entra diretamente em RECEPÇÃO.`
+        )
+      );
+      return {
+        ...state,
+        phase: 'RECEIVE',
+        activePlayer: oppId,
+        rallyCount: state.rallyCount + 1,
+        incomingOffense: totalAttack,
+        incomingSource: 'ATTACK',
+        playedCharacterThisPhase: false,
+        volley: emptyVolley(),
+        modifiers: emptyModifiers(),
+        pendingDebuffs: nextPendingDebuffs,
+        players: {
+          ...state.players,
+          [activeId]: clearedSelf,
+          [oppId]: oppDraw.player,
+        },
+        logs,
+      };
+    }
 
     const logs = appendLog(
       state.logs,
@@ -1145,6 +1446,10 @@ export function advancePhase(
       volley: emptyVolley(),
       modifiers: emptyModifiers(),
       pendingDebuffs: nextPendingDebuffs,
+      players: {
+        ...state.players,
+        [activeId]: clearedSelf,
+      },
       logs,
     };
   }
@@ -1157,21 +1462,25 @@ export function advancePhase(
       ...activePlayer.court.block[1],
       ...activePlayer.court.block[2],
     ];
-    const updatedBlocker: PlayerState =
-      sideCards.length > 0
-        ? {
-            ...activePlayer,
-            court: {
-              ...activePlayer.court,
-              block: [activePlayer.court.block[0], [], []],
-            },
-            dropArea: [...activePlayer.dropArea, ...sideCards],
-          }
-        : activePlayer;
+    const updatedBlocker: PlayerState = {
+      ...activePlayer,
+      court: clearAliasesOnCourt({
+        ...activePlayer.court,
+        block: [activePlayer.court.block[0], [], []],
+      }),
+      dropArea: [...activePlayer.dropArea, ...sideCards],
+    };
 
     const nextPendingDebuffs = {
       ...state.pendingDebuffs,
-      [activeId]: { attackPenalty: 0, tossPenalty: 0, maxBlockers: null },
+      [activeId]: emptyPendingDebuffs(),
+      [oppId]: {
+        ...state.pendingDebuffs[oppId],
+        millOnNonDrawAdd: Math.max(
+          state.pendingDebuffs[oppId].millOnNonDrawAdd,
+          state.modifiers.opponentNextMillOnNonDrawAdd
+        ),
+      },
     };
 
     const counterPower = state.modifiers.stuffedOverride ?? 0;
@@ -1230,6 +1539,7 @@ export function concedePoint(
 
   const newWinnerSets = winner.setsWon + 1;
 
+  const loserHadEmptyScoreArea = loser.scoreArea.length === 0;
   let scoreCardTaken = false;
   let nextLoserScoreArea = [...loser.scoreArea];
   let nextLoserHand = [...loser.hand];
@@ -1252,10 +1562,10 @@ export function concedePoint(
       scoreArea: customScore ?? p.scoreArea,
       setsWon: setsWonOverride ?? p.setsWon,
       dropArea: [...p.dropArea, ...sideBlockers],
-      court: {
+      court: clearAliasesOnCourt({
         ...p.court,
         block: [p.court.block[0], [], []],
-      },
+      }),
     };
     const needDraw = Math.max(0, STARTING_HAND_SIZE - prepared.hand.length);
     return needDraw > 0
@@ -1263,7 +1573,8 @@ export function concedePoint(
       : prepared;
   };
 
-  if (newWinnerSets >= SETS_TO_WIN) {
+  // Official Vobaca BREAK defeat rule: ONLY losing a set with 0 cards in Score Area ends the match!
+  if (loserHadEmptyScoreArea || newWinnerSets >= SETS_TO_WIN) {
     const finalWinner: PlayerState = {
       ...winner,
       setsWon: newWinnerSets,
@@ -1346,8 +1657,8 @@ export function concedePoint(
     volley: emptyVolley(),
     modifiers: emptyModifiers(),
     pendingDebuffs: {
-      p1: { attackPenalty: 0, tossPenalty: 0, maxBlockers: null },
-      p2: { attackPenalty: 0, tossPenalty: 0, maxBlockers: null },
+      p1: emptyPendingDebuffs(),
+      p2: emptyPendingDebuffs(),
     },
     players: {
       ...state.players,

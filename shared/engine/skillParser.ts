@@ -8,6 +8,14 @@ import type {
   PowerStatKey,
 } from '../types/effects.js';
 import type { DeckEntry, GutsZoneKey } from '../types/game.js';
+import {
+  cardHasEventPhaseTag,
+  getDualNameOptions,
+  getHandSkillPhases,
+  parseRegisteredCardSkill,
+} from './cardSkillRegistry.js';
+
+export { cardHasEventPhaseTag, getDualNameOptions, getHandSkillPhases };
 
 const KNOWN_SCHOOLS = [
   'Nekoma Junior High',
@@ -53,6 +61,18 @@ export function matchesCardFilter(
       (n) => lowerName === n.toLowerCase() || lowerName.includes(n.toLowerCase())
     );
     if (!matched) return false;
+  }
+  if (filter.positions && filter.positions.length > 0) {
+    const rawPos = (card.position ?? '').trim().toLowerCase();
+    const posTokens = rawPos.split(/\s+/).filter(Boolean);
+    const matchedPos = filter.positions.some((p) => {
+      const target = p.trim().toLowerCase();
+      return rawPos === target || posTokens.includes(target);
+    });
+    if (!matchedPos) return false;
+  }
+  if (filter.noAbility && card.skillText && card.skillText.trim().length > 0) {
+    return false;
   }
   return true;
 }
@@ -209,8 +229,10 @@ function parseEffectSegment(
   if (lookMatch) {
     const lookCount = Number(lookMatch[1]);
     const revealSentence = lookMatch[2];
+    const isUpTo = /up\s+to\s+\d+/i.test(revealSentence);
     const pickMatch = revealSentence.match(/(?:up\s+to\s+)?(\d+)/i);
     const maxPick = pickMatch ? Number(pickMatch[1]) : 1;
+    const minPick = isUpTo ? 0 : maxPick;
     const filter = extractFilterFromClause(revealSentence);
     const restToDrop = /remaining\s+cards?\s+(?:into|in)\s+(?:your\s+)?drop/i.test(
       segment
@@ -219,7 +241,7 @@ function parseEffectSegment(
     actions.push({
       type: 'SEARCH_TOP_DECK',
       lookCount,
-      minPick: 0,
+      minPick,
       maxPick,
       filter,
       restDestination: restToDrop ? 'drop' : 'bottom',
@@ -229,29 +251,35 @@ function parseEffectSegment(
 
   // 3. Recover from Drop Area (SELECT_FROM_DROP)
   const dropMatch = segment.match(
-    /add\s+(?:up\s+to\s+)?(\d+)\s+([^.]*?)\s+from\s+your\s+drop\s+area\s+to\s+your\s+hand/i
+    /add\s+(up\s+to\s+)?(\d+)\s+([^.]*?)\s+from\s+your\s+drop\s+area\s+to\s+your\s+hand/i
   );
   if (dropMatch) {
-    const maxPick = Number(dropMatch[1]);
-    const filter = extractFilterFromClause(dropMatch[2]);
+    const isUpTo = Boolean(dropMatch[1]);
+    const maxPick = Number(dropMatch[2]);
+    const minPick = isUpTo ? 0 : maxPick;
+    const filter = extractFilterFromClause(dropMatch[3]);
     actions.push({
       type: 'SELECT_FROM_DROP',
-      minPick: 0,
+      minPick,
       maxPick,
       destination: 'hand',
       filter,
       promptTitle: `${card.name} — Recuperar do Descarte`,
-      promptDescription: `Selecione até ${maxPick} carta(s) (${filter.label}) do Descarte para a mão.`,
+      promptDescription: isUpTo
+        ? `Selecione até ${maxPick} carta(s) (${filter.label}) do Descarte para a mão.`
+        : `Selecione ${maxPick} carta(s) (${filter.label}) do Descarte para a mão.`,
     });
   }
 
   // 4. Recover from Event Area (SELECT_FROM_EVENT_AREA, with optional follow-up "If you added a card, put 1 card from your hand on the bottom of your deck")
   const eventAreaMatch = segment.match(
-    /add\s+(?:up\s+to\s+)?(\d+)\s+([^.]*?)\s+from\s+your\s+event\s+area\s+to\s+your\s+hand/i
+    /add\s+(up\s+to\s+)?(\d+)\s+([^.]*?)\s+from\s+your\s+event\s+area\s+to\s+your\s+hand/i
   );
   if (eventAreaMatch) {
-    const maxPick = Number(eventAreaMatch[1]);
-    const filter = extractFilterFromClause(eventAreaMatch[2]);
+    const isUpTo = Boolean(eventAreaMatch[1]);
+    const maxPick = Number(eventAreaMatch[2]);
+    const minPick = isUpTo ? 0 : maxPick;
+    const filter = extractFilterFromClause(eventAreaMatch[3]);
     const ifAddedBottom = /if\s+you\s+added\s+a\s+card,\s*put\s+(\d+)\s+cards?\s+from\s+your\s+hand\s+on\s+the\s+bottom\s+of\s+your\s+deck/i.exec(
       segment
     );
@@ -270,12 +298,14 @@ function parseEffectSegment(
 
     actions.push({
       type: 'SELECT_FROM_EVENT_AREA',
-      minPick: 0,
+      minPick,
       maxPick,
       destination: 'hand',
       filter,
       promptTitle: `${card.name} — Recuperar da Área de Eventos`,
-      promptDescription: `Selecione até ${maxPick} carta(s) (${filter.label}) da Área de Eventos para a mão.`,
+      promptDescription: isUpTo
+        ? `Selecione até ${maxPick} carta(s) (${filter.label}) da Área de Eventos para a mão.`
+        : `Selecione ${maxPick} carta(s) (${filter.label}) da Área de Eventos para a mão.`,
       onSelectedActions,
     });
   }
@@ -412,6 +442,12 @@ export function parseCardSkill(card: Card): ParsedSkillResult {
       hasUnmappedLogic: false,
       summary: 'Sem habilidade',
     };
+  }
+
+  // Check specialized Booster/Promo & Dual-Name registry first
+  const registered = parseRegisteredCardSkill(card);
+  if (registered) {
+    return registered;
   }
 
   const triggers = parseTriggers(card, raw);
