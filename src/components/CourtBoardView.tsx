@@ -23,6 +23,8 @@ import type {
 } from '../../shared/types/game.js';
 import { CardZoomSidebar } from './CardZoomSidebar';
 import { SelectionModal } from './SelectionModal';
+import { SoundControl } from './SoundControl';
+import { useGameAudio } from '../hooks/useGameAudio';
 
 const RALLY_STEPS: { phase: RallyPhase; label: string }[] = [
   { phase: 'SERVE', label: 'SAQUE' },
@@ -561,6 +563,10 @@ export function CourtBoardView() {
     cards: CardInstance[];
   } | null>(null);
 
+  const audioPerspectiveSeat: PlayerId =
+    game?.mode === 'online' ? (onlineSeat ?? 'p1') : 'p1';
+  useGameAudio(game, audioPerspectiveSeat);
+
   useEffect(() => {
     setMulliganSelected([]);
     setMulliganPreviewCard(null);
@@ -770,6 +776,7 @@ export function CourtBoardView() {
           </div>
 
           <div className="flex items-center gap-2">
+            <SoundControl compact testId="court-sound-btn" />
             {isOnline ? (
               game.phase !== 'GAME_OVER' && (
                 <button

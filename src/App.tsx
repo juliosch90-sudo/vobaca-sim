@@ -4,7 +4,9 @@ import { CourtBoardView } from './components/CourtBoardView';
 import { DatabaseView } from './components/DatabaseView';
 import { DeckbuilderView } from './components/DeckbuilderView';
 import { HomeLobbyView } from './components/HomeLobbyView';
+import { SoundControl } from './components/SoundControl';
 import { type AppTab, useGameStore } from './store/useGameStore';
+import { soundEngine } from './utils/soundEngine';
 
 export function App() {
   const activeTab = useGameStore((s) => s.activeTab);
@@ -15,6 +17,7 @@ export function App() {
   const tryAutoReconnectOnline = useGameStore((s) => s.tryAutoReconnectOnline);
 
   useEffect(() => {
+    soundEngine.initUnlockListeners();
     tryAutoReconnectOnline();
   }, [tryAutoReconnectOnline]);
 
@@ -93,8 +96,9 @@ export function App() {
           </nav>
         </div>
 
-        <div className="hidden items-center gap-2 text-[11px] text-slate-400 md:flex">
-          <span className="rounded-md border border-slate-800 bg-slate-900 px-2 py-1">
+        <div className="flex items-center gap-2 text-[11px] text-slate-400">
+          <SoundControl testId="header-sound-btn" />
+          <span className="hidden rounded-md border border-slate-800 bg-slate-900 px-2 py-1 md:inline-block">
             Botão direito ou tecla{' '}
             <kbd className="rounded bg-slate-800 px-1 text-slate-200">Z</kbd>{' '}
             amplia a carta
