@@ -182,6 +182,33 @@ describe('Fase 2 — Servidor Online Autorizado, Fog of War, Zero Trust e Recone
     }
   });
 
+  it('restringe CORS estritamente às origens em ALLOWED_ORIGINS (sem wildcard "*")', async () => {
+    const corsSrv = createVobacaServer({
+      serveStatic: false,
+      quiet: true,
+      allowedOrigins: ['https://vobaca.gt.tc'],
+    });
+    const corsPort = await corsSrv.listen(0);
+    const corsBase = `http://127.0.0.1:${corsPort}`;
+    try {
+      const okRes = await fetch(`${corsBase}/api/health`, {
+        headers: { Origin: 'https://vobaca.gt.tc' },
+      });
+      expect(okRes.status).toBe(200);
+      expect(okRes.headers.get('access-control-allow-origin')).toBe(
+        'https://vobaca.gt.tc'
+      );
+
+      const blockedRes = await fetch(`${corsBase}/api/health`, {
+        headers: { Origin: 'https://evil.example.com' },
+      });
+      expect(blockedRes.headers.get('access-control-allow-origin')).toBeNull();
+      expect(blockedRes.status).toBeGreaterThanOrEqual(400);
+    } finally {
+      await corsSrv.close();
+    }
+  });
+
   it('rejeita decks inválidos (39 cartas, 9 Eventos, ID falso) e payloads malformados sem derrubar o servidor', async () => {
     const c = track(await connectClient(baseUrl));
 

@@ -21,7 +21,8 @@ import {
 } from './schemas.js';
 
 export interface CreateServerOptions {
-  corsOrigin?: string;
+  allowedOrigins?: string[];
+  host?: string;
   rateLimitMax?: number;
   rateLimitWindowMs?: number;
   serveStatic?: boolean;
@@ -33,24 +34,86 @@ export interface VobacaServerInstance {
   httpServer: http.Server;
   io: SocketIOServer;
   roomManager: RoomManager;
-  listen: (port: number) => Promise<number>;
+  listen: (port: number, host?: string) => Promise<number>;
   close: () => Promise<void>;
+}
+
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://vobaca.gt.tc',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:3001',
+  'http://127.0.0.1:3001',
+];
+
+function normalizeOrigin(origin: string): string {
+  return origin.trim().replace(/\/+$/, '');
+}
+
+function parseAllowedOrigins(raw?: string): string[] {
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map(normalizeOrigin)
+    .filter((o) => o.length > 0 && o !== '*');
+}
+
+function isLocalLoopbackOrigin(origin: string): boolean {
+  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
 }
 
 export function createVobacaServer(
   options: CreateServerOptions = {}
 ): VobacaServerInstance {
-  const corsOrigin = options.corsOrigin ?? process.env.CORS_ORIGIN ?? '*';
+  const envRawOrigins =
+    process.env.ALLOWED_ORIGINS ?? process.env.CORS_ORIGIN ?? '';
+  const explicitOrigins =
+    options.allowedOrigins !== undefined
+      ? options.allowedOrigins.map(normalizeOrigin).filter((o) => o && o !== '*')
+      : parseAllowedOrigins(envRawOrigins);
+
+  const hasExplicitConfig =
+    options.allowedOrigins !== undefined || envRawOrigins.trim().length > 0;
+  const allowedOriginList =
+    explicitOrigins.length > 0 ? explicitOrigins : DEFAULT_ALLOWED_ORIGINS;
+  const allowedOriginSet = new Set(allowedOriginList);
+  const allowDevLoopback =
+    !hasExplicitConfig && process.env.NODE_ENV !== 'production';
+
+  const corsOriginChecker: cors.CorsOptions['origin'] = (
+    requestOrigin,
+    callback
+  ) => {
+    // Allow non-browser / same-origin health checks & curl (no Origin header)
+    if (!requestOrigin) {
+      callback(null, true);
+      return;
+    }
+    const normalized = normalizeOrigin(requestOrigin);
+    if (
+      allowedOriginSet.has(normalized) ||
+      (allowDevLoopback && isLocalLoopbackOrigin(normalized))
+    ) {
+      callback(null, true);
+      return;
+    }
+    callback(new Error(`CORS bloqueado para origem: ${requestOrigin}`));
+  };
+
   const { cards, cardMap } = loadServerCardDatabase();
   if (!options.quiet) {
     console.log(`[Vobaca Server] Loaded ${cards.length} cards from cards.json`);
+    console.log(
+      `[Vobaca Server] Allowed CORS origins: ${allowedOriginList.join(', ')}`
+    );
   }
 
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '256kb' }));
   app.use(
     cors({
-      origin: corsOrigin === '*' ? true : corsOrigin.split(','),
+      origin: corsOriginChecker,
       credentials: true,
     })
   );
@@ -58,7 +121,7 @@ export function createVobacaServer(
   const httpServer = http.createServer(app);
   const io = new SocketIOServer(httpServer, {
     cors: {
-      origin: corsOrigin === '*' ? true : corsOrigin.split(','),
+      origin: corsOriginChecker,
       credentials: true,
     },
   });
@@ -329,17 +392,17 @@ export function createVobacaServer(
     });
   });
 
-  const listen = (port: number): Promise<number> =>
+  const listen = (port: number, host = options.host ?? '0.0.0.0'): Promise<number> =>
     new Promise((resolve, reject) => {
       httpServer.once('error', reject);
-      httpServer.listen(port, () => {
+      httpServer.listen(port, host, () => {
         httpServer.off('error', reject);
         const addr = httpServer.address();
         const actualPort =
           typeof addr === 'object' && addr !== null ? addr.port : port;
         if (!options.quiet) {
           console.log(
-            `[Vobaca Server] Listening on http://localhost:${actualPort}`
+            `[Vobaca Server] Listening on http://${host}:${actualPort}`
           );
         }
         resolve(actualPort);
