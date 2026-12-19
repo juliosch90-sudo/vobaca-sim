@@ -1,0 +1,148 @@
+import { io, type Socket } from 'socket.io-client';
+import type {
+  ActionErrorPayload,
+  OnlineDeckPayload,
+  OnlineGameAction,
+  PlayerId,
+  RoomCreatedPayload,
+  RoomJoinedPayload,
+  RoomStatePayload,
+} from '../../shared/types/game.js';
+
+export type OnlineConnectionStatus =
+  | 'idle'
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'offline';
+
+export interface OnlineSocketHandlers {
+  onStatusChange: (status: OnlineConnectionStatus) => void;
+  onRoomCreated: (payload: RoomCreatedPayload) => void;
+  onRoomCancelled: (payload: { roomCode: string }) => void;
+  onRoomJoined: (payload: RoomJoinedPayload) => void;
+  onRoomReconnected: (payload: { roomCode: string; seat: PlayerId }) => void;
+  onRoomState: (payload: RoomStatePayload) => void;
+  onActionError: (payload: ActionErrorPayload) => void;
+}
+
+class OnlineSocketClient {
+  private socket: Socket | null = null;
+  private handlers: OnlineSocketHandlers | null = null;
+
+  private getServerUrl(): string {
+    const envUrl = (import.meta.env.VITE_SERVER_URL as string | undefined)?.trim();
+    if (envUrl) return envUrl;
+    return window.location.origin;
+  }
+
+  connect(handlers: OnlineSocketHandlers): Socket {
+    this.handlers = handlers;
+
+    if (this.socket) {
+      if (this.socket.connected) {
+        handlers.onStatusChange('connected');
+      } else {
+        handlers.onStatusChange('connecting');
+        this.socket.connect();
+      }
+      return this.socket;
+    }
+
+    handlers.onStatusChange('connecting');
+
+    const socket = io(this.getServerUrl(), {
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000,
+      timeout: 8000,
+    });
+
+    socket.on('connect', () => {
+      this.handlers?.onStatusChange('connected');
+    });
+
+    socket.on('disconnect', () => {
+      this.handlers?.onStatusChange('reconnecting');
+    });
+
+    socket.on('connect_error', () => {
+      this.handlers?.onStatusChange('offline');
+    });
+
+    socket.io.on('reconnect_attempt', () => {
+      this.handlers?.onStatusChange('reconnecting');
+    });
+
+    socket.on('room_created', (payload: RoomCreatedPayload) => {
+      this.handlers?.onRoomCreated(payload);
+    });
+
+    socket.on('room_cancelled', (payload: { roomCode: string }) => {
+      this.handlers?.onRoomCancelled(payload);
+    });
+
+    socket.on('room_joined', (payload: RoomJoinedPayload) => {
+      this.handlers?.onRoomJoined(payload);
+    });
+
+    socket.on(
+      'room_reconnected',
+      (payload: { roomCode: string; seat: PlayerId }) => {
+        this.handlers?.onRoomReconnected(payload);
+      }
+    );
+
+    socket.on('room_state', (payload: RoomStatePayload) => {
+      this.handlers?.onRoomState(payload);
+    });
+
+    socket.on('action_error', (payload: ActionErrorPayload) => {
+      this.handlers?.onActionError(payload);
+    });
+
+    this.socket = socket;
+    return socket;
+  }
+
+  isConnected(): boolean {
+    return Boolean(this.socket?.connected);
+  }
+
+  emitCreateRoom(nickname: string, deck: OnlineDeckPayload): void {
+    this.socket?.emit('create_room', { nickname, deck });
+  }
+
+  emitCancelRoom(roomCode: string, sessionToken: string): void {
+    this.socket?.emit('cancel_room', { roomCode, sessionToken });
+  }
+
+  emitJoinRoom(
+    roomCode: string,
+    nickname: string,
+    deck: OnlineDeckPayload
+  ): void {
+    this.socket?.emit('join_room', { roomCode, nickname, deck });
+  }
+
+  emitReconnectRoom(roomCode: string, sessionToken: string): void {
+    this.socket?.emit('reconnect_room', { roomCode, sessionToken });
+  }
+
+  emitGameAction(action: OnlineGameAction): void {
+    this.socket?.emit('game_action', action);
+  }
+
+  disconnect(): void {
+    if (this.socket) {
+      this.socket.disconnect();
+      this.socket.removeAllListeners();
+      this.socket = null;
+    }
+    this.handlers?.onStatusChange('idle');
+  }
+}
+
+export const onlineSocket = new OnlineSocketClient();

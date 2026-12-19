@@ -1,0 +1,207 @@
+import type { Card } from './card.js';
+import type { PendingPrompt, QueuedEffectItem, PromptResponse } from './effects.js';
+
+export type PlayerId = 'p1' | 'p2';
+
+export type GameMode = 'vs-bot' | 'local-2p' | 'online';
+
+export type BotDifficulty = 'easy' | 'normal';
+
+/** Random integer generator returning an integer in [0, maxExclusive). */
+export type RandomIntFn = (maxExclusive: number) => number;
+
+export type RallyPhase =
+  | 'SETUP'
+  | 'MULLIGAN'
+  | 'SERVE'
+  | 'DEFENSE_CHOICE'
+  | 'RECEIVE'
+  | 'TOSS'
+  | 'ATTACK'
+  | 'BLOCK'
+  | 'INTERVAL'
+  | 'GAME_OVER';
+
+export type CourtZoneKey = 'serve' | 'receive' | 'toss' | 'attack' | 'block';
+
+export type GutsZoneKey =
+  | 'serve'
+  | 'receive'
+  | 'toss'
+  | 'attack'
+  | 'block0'
+  | 'block1'
+  | 'block2';
+
+export interface CardInstance {
+  uid: string;
+  card: Card;
+}
+
+export interface DeckEntry {
+  cardId: string;
+  count: number;
+}
+
+export interface DeckList {
+  id: string;
+  name: string;
+  description?: string;
+  isPrebuilt?: boolean;
+  entries: DeckEntry[];
+}
+
+export interface DeckValidationResult {
+  isValid: boolean;
+  totalCards: number;
+  characterCount: number;
+  eventCount: number;
+  errors: string[];
+  warnings: string[];
+}
+
+export interface PlayerCourt {
+  serve: CardInstance[];
+  receive: CardInstance[];
+  toss: CardInstance[];
+  attack: CardInstance[];
+  block: [CardInstance[], CardInstance[], CardInstance[]];
+}
+
+export interface PlayerState {
+  id: PlayerId;
+  name: string;
+  deckName: string;
+  isBot: boolean;
+  deck: CardInstance[];
+  hand: CardInstance[];
+  scoreArea: CardInstance[];
+  eventArea: CardInstance[];
+  dropArea: CardInstance[];
+  court: PlayerCourt;
+  setsWon: number;
+  mulliganDone: boolean;
+  /** Optional Fog-of-War counts populated by sanitizeStateForPlayer in Online mode */
+  deckCount?: number;
+  handCount?: number;
+  scoreCount?: number;
+  /** Online connection status indicator */
+  connected?: boolean;
+}
+
+export interface PhasePowerModifiers {
+  serveBuff: number;
+  receiveBuff: number;
+  tossBuff: number;
+  attackBuff: number;
+  blockBuff: number;
+  stuffedOverride: number | null;
+  opponentNextAttackPenalty: number;
+  opponentNextTossPenalty: number;
+  opponentNextMaxBlockers: number | null;
+}
+
+export interface RallyLogEntry {
+  id: string;
+  timestamp: string;
+  setNumber: number;
+  phase: RallyPhase;
+  actor: PlayerId | 'system';
+  message: string;
+}
+
+export interface LastIntervalSummary {
+  setNumber: number;
+  winner: PlayerId;
+  loser: PlayerId;
+  reason: string;
+  scoreCardTaken: boolean;
+  p1SetsWon: number;
+  p2SetsWon: number;
+}
+
+export interface PlayabilityInfo {
+  playable: boolean;
+  reason?: string;
+  hint?: 'sufficient' | 'needs-boost' | 'offense' | 'event';
+  statValue?: number | null;
+}
+
+export interface CurrentVolleyTracker {
+  receiveCharacterName: string | null;
+  tossCharacterName: string | null;
+  activeBlockSlots: number[];
+}
+
+export interface GameState {
+  mode: GameMode;
+  botDifficulty: BotDifficulty;
+  phase: RallyPhase;
+  setNumber: number;
+  rallyCount: number;
+  activePlayer: PlayerId;
+  servingPlayer: PlayerId;
+  incomingOffense: number;
+  incomingSource: 'SERVE' | 'ATTACK' | 'BLOCK_STUFF' | null;
+  playedCharacterThisPhase: boolean;
+  volley: CurrentVolleyTracker;
+  modifiers: PhasePowerModifiers;
+  pendingDebuffs: Record<
+    PlayerId,
+    { attackPenalty: number; tossPenalty: number; maxBlockers: number | null }
+  >;
+  players: Record<PlayerId, PlayerState>;
+  actionQueue: QueuedEffectItem[];
+  pendingPrompt: PendingPrompt | null;
+  /** Set in Online mode when the OPPONENT has a private pending prompt open */
+  opponentPendingPrompt?: boolean;
+  lastUnmappedCard: Card | null;
+  winner: PlayerId | null;
+  lastInterval: LastIntervalSummary | null;
+  logs: RallyLogEntry[];
+}
+
+// ============================================================================
+// ONLINE MULTIPLAYER ZERO-TRUST PROTOCOL TYPES
+// ============================================================================
+
+export type OnlineGameAction =
+  | { type: 'MULLIGAN_SUBMIT'; cardUids: string[] }
+  | { type: 'PLAY_CARD'; cardUid: string }
+  | { type: 'SEND_SERVE' }
+  | { type: 'CHOOSE_DEFENSE_MODE'; mode: 'RECEIVE' | 'BLOCK' }
+  | { type: 'CONFIRM_PHASE' }
+  | { type: 'CONFIRM_BLOCK' }
+  | { type: 'PAY_GUTS_AND_ACTIVATE'; optionId: string }
+  | { type: 'RESOLVE_PROMPT'; response: PromptResponse }
+  | { type: 'PASS_OR_LOST' }
+  | { type: 'CONCEDE' };
+
+export interface OnlineDeckPayload {
+  name: string;
+  entries: DeckEntry[];
+}
+
+export interface RoomCreatedPayload {
+  roomCode: string;
+  sessionToken: string;
+  seat: PlayerId;
+}
+
+export interface RoomJoinedPayload {
+  roomCode: string;
+  sessionToken: string;
+  seat: PlayerId;
+}
+
+export interface RoomStatePayload {
+  roomCode: string;
+  seat: PlayerId;
+  state: GameState;
+  opponentDisconnectedUntil?: number | null;
+}
+
+export interface ActionErrorPayload {
+  message: string;
+  code?: string;
+}
