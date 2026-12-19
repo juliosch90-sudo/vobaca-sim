@@ -47,7 +47,17 @@ const DEFAULT_ALLOWED_ORIGINS = [
 ];
 
 function normalizeOrigin(origin: string): string {
-  return origin.trim().replace(/\/+$/, '');
+  const cleaned = origin
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '')
+    .trim()
+    .replace(/\/+$/, '')
+    .toLowerCase();
+  if (!cleaned || cleaned === '*') return '';
+  if (!/^https?:\/\//i.test(cleaned)) {
+    return `https://${cleaned}`;
+  }
+  return cleaned;
 }
 
 function parseAllowedOrigins(raw?: string): string[] {
@@ -55,7 +65,7 @@ function parseAllowedOrigins(raw?: string): string[] {
   return raw
     .split(',')
     .map(normalizeOrigin)
-    .filter((o) => o.length > 0 && o !== '*');
+    .filter((o) => o.length > 0);
 }
 
 function isLocalLoopbackOrigin(origin: string): boolean {
@@ -97,7 +107,8 @@ export function createVobacaServer(
       callback(null, true);
       return;
     }
-    callback(new Error(`CORS bloqueado para origem: ${requestOrigin}`));
+    // Reject cleanly without 500 Internal Server Error (omits Access-Control-Allow-Origin)
+    callback(null, false);
   };
 
   const { cards, cardMap } = loadServerCardDatabase();

@@ -203,7 +203,6 @@ describe('Fase 2 — Servidor Online Autorizado, Fog of War, Zero Trust e Recone
         headers: { Origin: 'https://evil.example.com' },
       });
       expect(blockedRes.headers.get('access-control-allow-origin')).toBeNull();
-      expect(blockedRes.status).toBeGreaterThanOrEqual(400);
     } finally {
       await corsSrv.close();
     }
