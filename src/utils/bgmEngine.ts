@@ -108,7 +108,8 @@ function loadPersisted(): PersistedBgmSettings {
       const sourceMode: BgmSourceMode =
         p.sourceMode === 'local' && hasSavedLocal ? 'local' : 'youtube';
       return {
-        enabled: p.enabled === true,
+        // Respect explicit user pause (false); default true if key wasn't boolean
+        enabled: typeof p.enabled === 'boolean' ? p.enabled : true,
         volume: clampVolume(typeof p.volume === 'number' ? p.volume : DEFAULT_VOLUME),
         sourceMode,
         youtubeUrlOrId: rawYt,
@@ -119,8 +120,9 @@ function loadPersisted(): PersistedBgmSettings {
   } catch {
     // ignore storage failures
   }
+  // Default ON for first-time visitors (no localStorage preference saved yet)
   return {
-    enabled: false,
+    enabled: true,
     volume: DEFAULT_VOLUME,
     sourceMode: 'youtube',
     youtubeUrlOrId: DEFAULT_YOUTUBE_PRESET.url,
@@ -207,7 +209,9 @@ async function idbDeleteTrack(): Promise<void> {
 export interface YouTubePlayerBridge {
   play: () => void;
   pause: () => void;
+  unMute: () => void;
   setVolumePercent: (pct: number) => void;
+  isPlaying: () => boolean;
 }
 
 class LobbyBgmEngine {
@@ -216,7 +220,9 @@ class LobbyBgmEngine {
   private audioEl: HTMLAudioElement | null = null;
   private objectUrl: string | null = null;
   private fadeTimer: number | null = null;
+  private autoplayVerifyTimer: number | null = null;
   private ytBridge: YouTubePlayerBridge | null = null;
+  private gestureCleanup: (() => void) | null = null;
   private hasGesture = false;
   private initialized = false;
 
@@ -236,7 +242,7 @@ class LobbyBgmEngine {
       usingDefaultFallback: p.usingDefaultFallback,
       inLobby: true,
       panelOpen: false,
-      awaitingGesture: p.enabled,
+      awaitingGesture: false,
       ytError: null,
       statusMessage: null,
     };
@@ -245,22 +251,6 @@ class LobbyBgmEngine {
   public init(): void {
     if (this.initialized || typeof window === 'undefined') return;
     this.initialized = true;
-
-    const onGesture = () => {
-      if (this.hasGesture) return;
-      this.hasGesture = true;
-      if (
-        this.snapshot.awaitingGesture &&
-        this.snapshot.enabled &&
-        this.snapshot.inLobby
-      ) {
-        this.update({ awaitingGesture: false });
-        void this.startActiveSource(true);
-      }
-    };
-
-    window.addEventListener('pointerdown', onGesture, { passive: true });
-    window.addEventListener('keydown', onGesture, { passive: true });
 
     // Restore saved local file from IndexedDB without making network requests
     void idbGetTrack().then((track) => {
@@ -276,11 +266,7 @@ class LobbyBgmEngine {
         this.snapshot.inLobby &&
         this.snapshot.sourceMode === 'local'
       ) {
-        if (this.hasGesture) {
-          void this.startActiveSource(true);
-        } else {
-          this.update({ awaitingGesture: true });
-        }
+        void this.startActiveSource(true);
       }
     });
   }
@@ -296,10 +282,6 @@ class LobbyBgmEngine {
 
   public hasUserGesture(): boolean {
     return this.hasGesture;
-  }
-
-  public markUserGesture(): void {
-    this.hasGesture = true;
   }
 
   private emit(): void {
@@ -324,6 +306,58 @@ class LobbyBgmEngine {
     this.emit();
   }
 
+  private disarmGestureFallback(): void {
+    if (this.autoplayVerifyTimer !== null) {
+      window.clearTimeout(this.autoplayVerifyTimer);
+      this.autoplayVerifyTimer = null;
+    }
+    if (this.gestureCleanup) {
+      this.gestureCleanup();
+      this.gestureCleanup = null;
+    }
+  }
+
+  /**
+   * Registers non-interfering `{ once: true, capture: true }` listeners on window
+   * so the very first click/tap/key anywhere in the Lobby unmutes & starts playback
+   * with a smooth fade-in if browser autoplay policy blocked the immediate attempt.
+   */
+  private armGestureFallback(): void {
+    if (typeof window === 'undefined') return;
+    this.disarmGestureFallback();
+    if (!this.snapshot.enabled || !this.snapshot.inLobby || this.snapshot.playing) {
+      return;
+    }
+
+    this.update({ awaitingGesture: true });
+
+    const onFirstGesture = (ev: Event) => {
+      this.disarmGestureFallback();
+      this.hasGesture = true;
+
+      // Never fight a direct click on a pause/stop control or while outside the Lobby
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest('[data-bgm-pause="true"]')) {
+        return;
+      }
+      if (!this.snapshot.enabled || !this.snapshot.inLobby || this.snapshot.playing) {
+        return;
+      }
+
+      this.update({ awaitingGesture: false });
+      void this.startActiveSource(true);
+    };
+
+    const opts: AddEventListenerOptions = { once: true, capture: true };
+    window.addEventListener('pointerdown', onFirstGesture, opts);
+    window.addEventListener('keydown', onFirstGesture, opts);
+
+    this.gestureCleanup = () => {
+      window.removeEventListener('pointerdown', onFirstGesture, opts);
+      window.removeEventListener('keydown', onFirstGesture, opts);
+    };
+  }
+
   private ensureAudioEl(): HTMLAudioElement | null {
     if (typeof Audio === 'undefined') return null;
     if (!this.audioEl) {
@@ -333,6 +367,7 @@ class LobbyBgmEngine {
       el.volume = this.snapshot.volume;
       el.addEventListener('play', () => {
         if (this.snapshot.sourceMode === 'local') {
+          this.disarmGestureFallback();
           this.update({ playing: true, awaitingGesture: false });
         }
       });
@@ -423,24 +458,50 @@ class LobbyBgmEngine {
 
   public registerYouTubeBridge(bridge: YouTubePlayerBridge | null): void {
     this.ytBridge = bridge;
-    if (bridge) {
-      bridge.setVolumePercent(Math.round(this.snapshot.volume * 100));
-      if (
-        this.snapshot.enabled &&
-        this.snapshot.inLobby &&
-        this.snapshot.sourceMode === 'youtube' &&
-        this.snapshot.youtubeVideoId &&
-        this.hasGesture
-      ) {
-        this.fadeAudioVolume(0, this.snapshot.volume, FADE_DURATION_MS);
-        bridge.play();
-        this.update({ playing: true, awaitingGesture: false, ytError: null });
+    if (!bridge) {
+      this.disarmGestureFallback();
+      return;
+    }
+
+    bridge.setVolumePercent(Math.round(this.snapshot.volume * 100));
+
+    if (
+      this.snapshot.enabled &&
+      this.snapshot.inLobby &&
+      this.snapshot.sourceMode === 'youtube' &&
+      this.snapshot.youtubeVideoId
+    ) {
+      // Attempt immediate playback onReady (works directly when browser allows audio for origin)
+      bridge.unMute();
+      bridge.setVolumePercent(0);
+      bridge.play();
+      this.fadeAudioVolume(0, this.snapshot.volume, FADE_DURATION_MS);
+
+      // Verify after a short window whether the browser allowed autoplay; otherwise arm 1st-gesture fallback
+      if (this.autoplayVerifyTimer !== null) {
+        window.clearTimeout(this.autoplayVerifyTimer);
       }
+      this.autoplayVerifyTimer = window.setTimeout(() => {
+        this.autoplayVerifyTimer = null;
+        if (
+          this.snapshot.enabled &&
+          this.snapshot.inLobby &&
+          this.snapshot.sourceMode === 'youtube' &&
+          !this.snapshot.playing &&
+          !bridge.isPlaying()
+        ) {
+          this.clearFade();
+          this.armGestureFallback();
+        }
+      }, 900);
     }
   }
 
   public notifyYouTubePlaying(isPlaying: boolean): void {
     if (this.snapshot.sourceMode === 'youtube') {
+      if (isPlaying) {
+        this.disarmGestureFallback();
+      }
       this.update({
         playing: isPlaying,
         awaitingGesture: isPlaying ? false : this.snapshot.awaitingGesture,
@@ -451,8 +512,10 @@ class LobbyBgmEngine {
 
   public notifyYouTubeError(message: string): void {
     this.clearFade();
+    this.disarmGestureFallback();
     this.update({
       playing: false,
+      awaitingGesture: false,
       ytError: message,
       statusMessage: null,
     });
@@ -472,6 +535,7 @@ class LobbyBgmEngine {
   public setSourceMode(mode: BgmSourceMode): void {
     this.hasGesture = true;
     if (this.snapshot.sourceMode === mode) return;
+    this.disarmGestureFallback();
     this.stopCurrentPlaybackImmediate();
     this.update(
       { sourceMode: mode, playing: false, ytError: null, statusMessage: null },
@@ -492,6 +556,7 @@ class LobbyBgmEngine {
 
   public async setLocalFile(file: File): Promise<void> {
     this.hasGesture = true;
+    this.disarmGestureFallback();
     await idbSaveTrack({ name: file.name, type: file.type, blob: file });
     this.stopCurrentPlaybackImmediate();
     this.attachLocalBlob(file, file.name, true);
@@ -502,6 +567,7 @@ class LobbyBgmEngine {
   }
 
   public async clearLocalFile(): Promise<void> {
+    this.disarmGestureFallback();
     this.stopCurrentPlaybackImmediate();
     await idbDeleteTrack();
     if (this.objectUrl) {
@@ -527,6 +593,7 @@ class LobbyBgmEngine {
 
   public async tryDefaultRoyaltyFreeTrack(): Promise<void> {
     this.hasGesture = true;
+    this.disarmGestureFallback();
     this.stopCurrentPlaybackImmediate();
     const el = this.ensureAudioEl();
     if (!el) return;
@@ -585,6 +652,7 @@ class LobbyBgmEngine {
 
   public activateYouTubeTrack(raw?: string): void {
     this.hasGesture = true;
+    this.disarmGestureFallback();
     const input = raw !== undefined ? raw : this.snapshot.youtubeUrlOrId;
     const id = extractYouTubeVideoId(input);
     if (!id) {
@@ -596,7 +664,6 @@ class LobbyBgmEngine {
       });
       return;
     }
-    // Always normalize to clean single-track URL (never keep list=RD... / start_radio=1)
     const cleanUrl = `https://www.youtube.com/watch?v=${id}`;
     if (this.audioEl && !this.audioEl.paused) {
       this.audioEl.pause();
@@ -614,15 +681,36 @@ class LobbyBgmEngine {
       true
     );
     if (this.snapshot.inLobby && this.ytBridge) {
-      this.fadeAudioVolume(0, this.snapshot.volume, FADE_DURATION_MS);
+      this.ytBridge.unMute();
+      this.ytBridge.setVolumePercent(0);
       this.ytBridge.play();
-      this.update({ playing: true });
+      this.fadeAudioVolume(0, this.snapshot.volume, FADE_DURATION_MS);
     }
+  }
+
+  public pauseAndPersist(): void {
+    this.hasGesture = true;
+    this.disarmGestureFallback();
+    this.fadeOutAndPause(true);
   }
 
   public togglePlayPause(): void {
     this.hasGesture = true;
+    // If enabled by default but blocked by browser autoplay, clicking Play starts immediately
+    if (
+      this.snapshot.enabled &&
+      this.snapshot.awaitingGesture &&
+      !this.snapshot.playing
+    ) {
+      this.disarmGestureFallback();
+      this.update({ awaitingGesture: false });
+      void this.startActiveSource(true);
+      return;
+    }
+
+    // If enabled & playing (or starting), manual click pauses and persists enabled=false
     if (this.snapshot.enabled) {
+      this.disarmGestureFallback();
       this.fadeOutAndPause(true);
       return;
     }
@@ -659,15 +747,13 @@ class LobbyBgmEngine {
     });
 
     if (!inLobby) {
-      // Entering the court: smooth ~600ms fade-out before pausing without changing persisted `enabled`
+      // Entering the court: disarm any pending gesture listener & fade out smoothly over 600ms
+      this.disarmGestureFallback();
+      this.update({ awaitingGesture: false });
       this.fadeOutAndPause(false);
     } else if (this.snapshot.enabled) {
-      // Returned to Lobby: smoothly resume with fade-in if user had BGM enabled
-      if (this.hasGesture) {
-        void this.startActiveSource(true);
-      } else {
-        this.update({ awaitingGesture: true });
-      }
+      // Returned to Lobby: resume with smooth fade-in (or arm gesture fallback if blocked)
+      void this.startActiveSource(true);
     }
   }
 
@@ -711,14 +797,11 @@ class LobbyBgmEngine {
 
   private async startActiveSource(fadeIn: boolean): Promise<void> {
     if (!this.snapshot.enabled || !this.snapshot.inLobby) return;
-    if (!this.hasGesture) {
-      this.update({ awaitingGesture: true });
-      return;
-    }
 
     if (this.snapshot.sourceMode === 'youtube') {
       if (!this.snapshot.youtubeVideoId) return;
       if (this.ytBridge) {
+        this.ytBridge.unMute();
         if (fadeIn) {
           this.ytBridge.setVolumePercent(0);
           this.ytBridge.play();
@@ -727,7 +810,7 @@ class LobbyBgmEngine {
           this.ytBridge.setVolumePercent(Math.round(this.snapshot.volume * 100));
           this.ytBridge.play();
         }
-        this.update({ playing: true, awaitingGesture: false, ytError: null });
+        this.update({ awaitingGesture: false, ytError: null });
       }
       return;
     }
@@ -754,10 +837,12 @@ class LobbyBgmEngine {
       if (fadeIn) {
         this.fadeAudioVolume(0, this.snapshot.volume, FADE_DURATION_MS);
       }
+      this.disarmGestureFallback();
       this.update({ playing: true, awaitingGesture: false, statusMessage: null });
     } catch {
-      // Browser autoplay restriction: wait cleanly for next user click with zero console.error
-      this.update({ playing: false, awaitingGesture: true });
+      // Browser autoplay restriction: arm 1st-gesture fallback silently with zero console.error
+      this.update({ playing: false });
+      this.armGestureFallback();
     }
   }
 }

@@ -42,7 +42,10 @@ declare global {
 interface YTPlayerInstance {
   playVideo: () => void;
   pauseVideo: () => void;
+  unMute: () => void;
   setVolume: (v: number) => void;
+  getPlayerState: () => number;
+  getIframe?: () => HTMLIFrameElement;
   loadVideoById: (opts: { videoId: string } | string) => void;
   destroy: () => void;
 }
@@ -234,7 +237,7 @@ export function BgmPanelHost() {
           host: ytHost,
           videoId,
           width: '100%',
-          height: '112',
+          height: '96',
           playerVars: {
             autoplay: 0,
             loop: 1,
@@ -250,6 +253,16 @@ export function BgmPanelHost() {
             onReady: (e) => {
               if (cancelled) return;
               const target = e.target;
+              try {
+                const iframeEl =
+                  target.getIframe?.() ??
+                  ytHostRef.current?.querySelector('iframe');
+                if (iframeEl) {
+                  iframeEl.setAttribute('allow', 'autoplay; encrypted-media');
+                }
+              } catch {
+                // ignore
+              }
               target.setVolume(Math.round(bgmEngine.getSnapshot().volume * 100));
               bgmEngine.registerYouTubeBridge({
                 play: () => {
@@ -266,11 +279,26 @@ export function BgmPanelHost() {
                     // ignore
                   }
                 },
+                unMute: () => {
+                  try {
+                    target.unMute();
+                  } catch {
+                    // ignore
+                  }
+                },
                 setVolumePercent: (pct) => {
                   try {
                     target.setVolume(pct);
                   } catch {
                     // ignore
+                  }
+                },
+                isPlaying: () => {
+                  try {
+                    const playingCode = window.YT?.PlayerState?.PLAYING ?? 1;
+                    return target.getPlayerState() === playingCode;
+                  } catch {
+                    return false;
                   }
                 },
               });
@@ -347,15 +375,16 @@ export function BgmPanelHost() {
         bgm.panelOpen
           ? 'fixed right-4 top-14 z-50 w-[336px] rounded-md border border-white/12 bg-[#14171f]/98 p-3.5 shadow-[0_18px_42px_rgba(0,0,0,0.75)] backdrop-blur'
           : showDockedMiniPlayer
-            ? 'fixed right-4 top-14 z-40 w-[212px] rounded-md border border-white/12 bg-[#14171f]/95 p-2 shadow-[0_12px_28px_rgba(0,0,0,0.65)] backdrop-blur'
+            ? 'fixed right-4 top-14 z-40 w-[192px] rounded-md border border-white/12 bg-[#14171f]/95 p-1.5 shadow-[0_12px_28px_rgba(0,0,0,0.65)] backdrop-blur'
             : 'pointer-events-none fixed bottom-0 left-0 z-0 h-px w-px overflow-hidden opacity-0'
       }
     >
           {/* Compact Dock Header when popover is closed while YouTube track is active */}
           {showDockedMiniPlayer && (
-            <div className="mb-1.5 flex items-center justify-between gap-1.5">
+            <div className="mb-1 flex items-center justify-between gap-1.5">
               <button
                 type="button"
+                data-bgm-pause="true"
                 onClick={() => bgmEngine.togglePlayPause()}
                 title={bgm.playing ? 'Pausar' : 'Tocar'}
                 className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-orange-500/45 bg-orange-500/15 text-orange-300 hover:bg-orange-500/25"
@@ -375,8 +404,9 @@ export function BgmPanelHost() {
               </button>
               <button
                 type="button"
+                data-bgm-pause="true"
                 aria-label="Parar música do Lobby"
-                onClick={() => bgmEngine.togglePlayPause()}
+                onClick={() => bgmEngine.pauseAndPersist()}
                 className="rounded p-1 text-slate-400 hover:bg-white/5 hover:text-white"
               >
                 <CloseIcon className="h-3 w-3" />
@@ -414,6 +444,7 @@ export function BgmPanelHost() {
                 <button
                   type="button"
                   data-testid="bgm-play-pause-btn"
+                  data-bgm-pause="true"
                   onClick={() => bgmEngine.togglePlayPause()}
                   className={`flex h-8 w-8 shrink-0 items-center justify-center rounded border transition ${
                     bgm.enabled
@@ -569,7 +600,7 @@ export function BgmPanelHost() {
                 >
                   <div
                     ref={ytHostRef}
-                    className="h-[112px] w-full"
+                    className="h-[96px] w-full"
                   />
                 </div>
               )}
