@@ -125,11 +125,20 @@ const HERO_KEY_VISUAL_SLOTS = [
   },
 ] as const;
 
+function generateRandomNickname(): string {
+  const suffix = 100 + Math.floor(Math.random() * 900);
+  return `Jogador#${suffix}`;
+}
+
 function loadNickname(): string {
   try {
-    return localStorage.getItem(NICKNAME_STORAGE_KEY) || 'Jogador#10';
+    const saved = localStorage.getItem(NICKNAME_STORAGE_KEY)?.trim();
+    if (saved) return saved;
+    const generated = generateRandomNickname();
+    localStorage.setItem(NICKNAME_STORAGE_KEY, generated);
+    return generated;
   } catch {
-    return 'Jogador#10';
+    return generateRandomNickname();
   }
 }
 

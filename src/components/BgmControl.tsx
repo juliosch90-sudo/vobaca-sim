@@ -136,6 +136,7 @@ export function BgmControl({ testId = 'header-bgm-btn' }: BgmControlProps) {
 export function BgmPanelHost() {
   const bgm = useSyncExternalStore(bgmEngine.subscribe, bgmEngine.getSnapshot);
   const [ytInput, setYtInput] = useState(bgm.youtubeUrlOrId);
+  const [dockExpanded, setDockExpanded] = useState(false);
   const [ytHost, setYtHost] = useState<
     'https://www.youtube-nocookie.com' | 'https://www.youtube.com'
   >('https://www.youtube-nocookie.com');
@@ -365,23 +366,36 @@ export function BgmPanelHost() {
     return null;
   }
 
+  const isCompactDock = showDockedMiniPlayer && !dockExpanded;
+
   return (
     <div
       ref={containerRef}
       data-testid={
         bgm.panelOpen ? 'lobby-bgm-popover' : 'lobby-bgm-mini-dock'
       }
+      data-dock-mode={
+        bgm.panelOpen ? 'popover' : dockExpanded ? 'expanded' : 'compact'
+      }
       className={
         bgm.panelOpen
           ? 'fixed right-4 top-14 z-50 w-[336px] rounded-md border border-white/12 bg-[#14171f]/98 p-3.5 shadow-[0_18px_42px_rgba(0,0,0,0.75)] backdrop-blur'
           : showDockedMiniPlayer
-            ? 'fixed right-4 top-14 z-40 w-[192px] rounded-md border border-white/12 bg-[#14171f]/95 p-1.5 shadow-[0_12px_28px_rgba(0,0,0,0.65)] backdrop-blur'
+            ? dockExpanded
+              ? 'fixed bottom-3 right-4 z-40 w-[216px] rounded-md border border-white/12 bg-[#14171f]/95 p-2 shadow-[0_14px_32px_rgba(0,0,0,0.7)] backdrop-blur'
+              : 'fixed bottom-3 right-4 z-40 flex h-[34px] items-center gap-1.5 rounded-md border border-white/12 bg-[#14171f]/95 px-2 py-1 shadow-[0_10px_26px_rgba(0,0,0,0.65)] backdrop-blur'
             : 'pointer-events-none fixed bottom-0 left-0 z-0 h-px w-px overflow-hidden opacity-0'
       }
     >
-          {/* Compact Dock Header when popover is closed while YouTube track is active */}
+          {/* Compact / Expanded Bottom-Right Dock Header when popover is closed */}
           {showDockedMiniPlayer && (
-            <div className="mb-1 flex items-center justify-between gap-1.5">
+            <div
+              className={
+                dockExpanded
+                  ? 'mb-1.5 flex items-center justify-between gap-1.5'
+                  : 'flex items-center gap-1.5'
+              }
+            >
               <button
                 type="button"
                 data-bgm-pause="true"
@@ -398,9 +412,25 @@ export function BgmPanelHost() {
               <button
                 type="button"
                 onClick={() => bgmEngine.setPanelOpen(true)}
-                className="min-w-0 flex-1 truncate text-left text-[11px] font-semibold text-slate-200 hover:text-orange-300"
+                className={
+                  dockExpanded
+                    ? 'min-w-0 flex-1 truncate text-left text-[11px] font-semibold text-slate-200 hover:text-orange-300'
+                    : 'max-w-[132px] truncate text-left text-[11px] font-semibold text-slate-200 hover:text-orange-300'
+                }
               >
                 {activeTrackTitle}
+              </button>
+              <button
+                type="button"
+                data-testid="bgm-dock-toggle-btn"
+                aria-label={
+                  dockExpanded ? 'Recolher player' : 'Expandir player'
+                }
+                title={dockExpanded ? 'Recolher player' : 'Expandir player'}
+                onClick={() => setDockExpanded((v) => !v)}
+                className="rounded px-1 py-0.5 text-[10px] font-bold text-slate-400 hover:bg-white/5 hover:text-white"
+              >
+                {dockExpanded ? '▾' : '▴'}
               </button>
               <button
                 type="button"
@@ -518,7 +548,15 @@ export function BgmPanelHost() {
 
           {/* YouTube Source Section & Persistent Visible IFrame Host */}
           {bgm.sourceMode === 'youtube' && (
-            <div className={bgm.panelOpen ? 'mt-3 space-y-2.5' : ''}>
+            <div
+              className={
+                bgm.panelOpen
+                  ? 'mt-3 space-y-2.5'
+                  : isCompactDock
+                    ? 'order-first shrink-0'
+                    : ''
+              }
+            >
               {bgm.panelOpen && (
                 <>
                   {/* Default Preset Card + Transparent Credit */}
@@ -596,11 +634,19 @@ export function BgmPanelHost() {
               {shouldMountYouTube && (
                 <div
                   data-testid="bgm-youtube-player-wrap"
-                  className="overflow-hidden rounded border border-white/10 bg-black"
+                  className={
+                    isCompactDock
+                      ? 'h-[22px] w-[40px] shrink-0 overflow-hidden rounded-sm border border-white/15 bg-black'
+                      : 'overflow-hidden rounded border border-white/10 bg-black'
+                  }
                 >
                   <div
                     ref={ytHostRef}
-                    className="h-[96px] w-full"
+                    className={
+                      isCompactDock
+                        ? 'h-[22px] w-[40px] [&_iframe]:h-full [&_iframe]:w-full'
+                        : 'h-[96px] w-full [&_iframe]:h-full [&_iframe]:w-full'
+                    }
                   />
                 </div>
               )}
