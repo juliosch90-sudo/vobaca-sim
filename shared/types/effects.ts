@@ -273,9 +273,10 @@ export type EffectAction =
     }
   | {
       type: 'BACK_ATTACK';
-      fromZone: 'receive' | 'serve' | 'block0';
+      fromZone: 'receive' | 'serve' | 'block0' | 'hand';
       power?: number;
       attackBonus?: number;
+      cardUid?: string;
     }
   | {
       type: 'PAY_GUTS_MULTI_ZONE';
@@ -466,6 +467,15 @@ export type EffectAction =
       type: 'IF_RECEIVE_AND_TOSS_NAMES';
       receiveName: string;
       tossName: string;
+      actions: EffectAction[];
+    }
+  | {
+      type: 'IF_ATTACK_ENTERED_BY_SKILL';
+      actions: EffectAction[];
+    }
+  | {
+      type: 'IF_SELF_HAND_MAX';
+      maxHand: number;
       actions: EffectAction[];
     }
   | {

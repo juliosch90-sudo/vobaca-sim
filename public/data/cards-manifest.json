@@ -1,7 +1,7 @@
 {
-  "version": "2026.12.20.654",
-  "updatedAt": "2026-12-20T01:03:50.695Z",
-  "totalCards": 654,
+  "version": "2026.12.20.738",
+  "updatedAt": "2026-12-20T01:17:23.539Z",
+  "totalCards": 738,
   "collections": [
     {
       "id": "en",
@@ -40,16 +40,16 @@
       "label": "HV-PR Promos (JP)",
       "file": "cards-pr-jp.json",
       "language": "jp",
-      "count": 0,
-      "uniqueBaseCount": 0
+      "count": 57,
+      "uniqueBaseCount": 53
     },
     {
       "id": "hvbp",
       "label": "HVBP / HVBP2 Donpisha Decks (JP)",
       "file": "cards-hvbp.json",
       "language": "jp",
-      "count": 0,
-      "uniqueBaseCount": 0
+      "count": 27,
+      "uniqueBaseCount": 27
     }
   ]
 }

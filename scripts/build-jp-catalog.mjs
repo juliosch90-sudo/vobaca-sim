@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  ALIAS_OF_BY_BASE_ID,
   CHARACTER_NAME_EN,
   EVENT_NAME_EN,
   SET_NAME_EN,
@@ -75,9 +76,12 @@ function convertRawEntry(entry) {
     );
   }
 
+  const aliasOf = ALIAS_OF_BY_BASE_ID[entry.baseId] ?? undefined;
+
   return {
     id: entry.id,
     baseId: entry.baseId,
+    ...(aliasOf ? { aliasOf } : {}),
     cardNo: entry.cardNo,
     name: nameEn,
     nameJa: entry.nameJa,

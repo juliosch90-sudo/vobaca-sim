@@ -1158,16 +1158,37 @@ export function processActionQueue(
     }
 
     if (action.type === 'BACK_ATTACK') {
-      const srcStack = getStack(player.court, action.fromZone);
-      if (srcStack.length > 0) {
-        const movingCard = srcStack[srcStack.length - 1];
-        const remainingSrc = srcStack.slice(0, -1);
-        let nextCourt = setStack(player.court, action.fromZone, remainingSrc);
+      let movingCard: CardInstance | null = null;
+      let nextCourt = player.court;
+      let nextHand = player.hand;
+      if (action.fromZone === 'hand') {
+        const idx = action.cardUid
+          ? player.hand.findIndex((c) => c.uid === action.cardUid)
+          : player.hand.findIndex((c) => c.card.id === sourceCard.id);
+        if (idx >= 0) {
+          movingCard = player.hand[idx];
+          nextHand = player.hand.filter((_, i) => i !== idx);
+        }
+      } else {
+        const srcStack = getStack(player.court, action.fromZone);
+        if (srcStack.length > 0) {
+          movingCard = srcStack[srcStack.length - 1];
+          nextCourt = setStack(
+            player.court,
+            action.fromZone,
+            srcStack.slice(0, -1)
+          );
+        }
+      }
+      if (movingCard) {
         nextCourt = setStack(nextCourt, 'attack', [
           ...nextCourt.attack,
           movingCard,
         ]);
-        const nextMods: PhasePowerModifiers = { ...state.modifiers };
+        const nextMods: PhasePowerModifiers = {
+          ...state.modifiers,
+          attackEnteredBySkill: true,
+        };
         let label = '';
         if (action.power !== undefined) {
           const extra = state.modifiers.backAttackBonus ?? 0;
@@ -1193,8 +1214,10 @@ export function processActionQueue(
           ...state,
           players: {
             ...state.players,
-            [playerId]: { ...player, court: nextCourt },
+            [playerId]: { ...player, hand: nextHand, court: nextCourt },
           },
+          playedCharacterThisPhase:
+            state.phase === 'ATTACK' ? true : state.playedCharacterThisPhase,
           modifiers: nextMods,
           logs,
         };
@@ -1525,6 +1548,9 @@ export function processActionQueue(
             action.statBuff.stat,
             action.statBuff.amount
           );
+        }
+        if (action.zone === 'attack') {
+          nextMods = { ...nextMods, attackEnteredBySkill: true };
         }
         const logs = appendEffectLog(
           state.logs,
@@ -2093,6 +2119,9 @@ export function processActionQueue(
             action.statBuff.amount
           );
         }
+        if (destZone === 'attack') {
+          nextMods = { ...nextMods, attackEnteredBySkill: true };
+        }
         const logs = appendEffectLog(
           curState.logs,
           curState.setNumber,
@@ -2510,6 +2539,36 @@ export function processActionQueue(
       ) {
         const followUps: QueuedEffectItem[] = action.actions.map((sub) => ({
           id: nextEffectId('if_rt'),
+          playerId,
+          sourceCard,
+          sourceZone,
+          trigger: head.trigger,
+          action: sub,
+        }));
+        state = { ...state, actionQueue: [...followUps, ...state.actionQueue] };
+      }
+      continue;
+    }
+
+    if (action.type === 'IF_ATTACK_ENTERED_BY_SKILL') {
+      if (state.modifiers.attackEnteredBySkill) {
+        const followUps: QueuedEffectItem[] = action.actions.map((sub) => ({
+          id: nextEffectId('if_atk_sk'),
+          playerId,
+          sourceCard,
+          sourceZone,
+          trigger: head.trigger,
+          action: sub,
+        }));
+        state = { ...state, actionQueue: [...followUps, ...state.actionQueue] };
+      }
+      continue;
+    }
+
+    if (action.type === 'IF_SELF_HAND_MAX') {
+      if (player.hand.length <= action.maxHand) {
+        const followUps: QueuedEffectItem[] = action.actions.map((sub) => ({
+          id: nextEffectId('if_hmax'),
           playerId,
           sourceCard,
           sourceZone,
@@ -3568,6 +3627,27 @@ export function processActionQueue(
             ...state.volley,
             receiveCharacterName: getEffectiveCardName(inst),
           },
+          players: {
+            ...state.players,
+            [playerId]: { ...player, hand: nextHand, court: nextCourt },
+          },
+          logs,
+        };
+      } else if (state.phase === 'ATTACK') {
+        const nextCourt = setStack(player.court, 'attack', [
+          ...player.court.attack,
+          inst,
+        ]);
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `${player.name} colocou ${inst.card.name} no Ataque (ATK ${inst.card.stats.attack}).`
+        );
+        state = {
+          ...state,
+          playedCharacterThisPhase: true,
           players: {
             ...state.players,
             [playerId]: { ...player, hand: nextHand, court: nextCourt },

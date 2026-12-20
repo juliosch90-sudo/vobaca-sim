@@ -634,9 +634,129 @@ export const SKILL_EN_BY_BASE_ID = {
   'HV-P04-098':
     '[Receive]\nDraw 1 card, and choose 1 of the following:\n▶ One of your Wakutani Minami characters gets +1 Receive Point.\n▶ Set the Receive Point of one of your Wakutani Minami characters to 6.',
   'HV-P04-099':
-    '[Set]\n[Once per Turn] You may use this skill if your Set character is "Atsumu Miya". Draw 1 card and that character gets +1 Set Point. Furthermore, look at the top 3 cards of your deck, reveal up to 1 "SPOT ON!!" among them and add it to your hand, and put the rest on the bottom of your deck in any order.',
+    '[Set]\n[Once per Turn] You may use this skill if your Set character is "Atsumu Miya". Draw 1 card and that character gets +1 Set Point. Furthermore, look at the top 3 cards of your deck, reveal up to 1 "PERFECTO!" among them and add it to your hand, and put the rest on the bottom of your deck in any order.',
   'HV-P04-100':
     '[Draw]\nBoth you and your opponent may draw 2 cards. During this Draw Phase, you cannot add cards to your hand.',
   'HV-P04-101':
     '[Receive] [Attack]\nIf all of your characters are Neighborhood Association, draw 1 card, one of your characters gets +1 Receive Point, and if you have 4 or more "This Old Guy\'s Gonna Get Serious Too." in your Event Area, it gets an additional +1 Attack Point.',
+
+  // =========================================================================
+  // Lote 4 — HV-PR (JP Promos)
+  // =========================================================================
+  'HV-PR-001':
+    'When this character enters on top of "Shoyo Hinata", one parameter of this character gets +1.',
+  'HV-PR-002':
+    'When this character enters on top of "Tobio Kageyama", one parameter of this character gets +1.',
+  'HV-PR-009':
+    'When you play this card, treat its card name as "Toru Oikawa" or "Hajime Iwaizumi" instead of "Oikawa・Iwaizumi". (The chosen card name remains active until the end of the turn. Count this card as 1 character on the court.)',
+  'HV-PR-013':
+    'When you play this card, treat its card name as "Kotaro Bokuto" or "Keiji Akaashi" instead of "Bokuto・Akaashi". (The chosen card name remains active until the end of the turn. Count this card as 1 character on the court.)',
+  'HV-PR-014':
+    'When you play this card, treat its card name as "Kenma Kozume" or "Tetsuro Kuroo" instead of "Kozume・Kuroo". (The chosen card name remains active until the end of the turn. Count this card as 1 character on the court.)',
+  'HV-PR-015':
+    'When you play this card, treat its card name as "Toru Oikawa" or "Hajime Iwaizumi" instead of "Oikawa・Iwaizumi". (The chosen card name remains active until the end of the turn. Count this card as 1 character on the court.)',
+  'HV-PR-057':
+    'When you play this card, treat its card name as "Shoyo Hinata" or "Yu Nishinoya" instead of "Smooth Landing Squad". (The chosen card name remains active until the end of the turn. Count this card as 1 character on the court.)',
+  'HV-PR-058':
+    'When you play this card, treat its card name as "Tetsuro Kuroo" or "Taketora Yamamoto" instead of "Kuroo・Yamamoto". (The chosen card name remains active until the end of the turn. Count this card as 1 character on the court.)',
+  'HV-PR-059':
+    'When you play this card, treat its card name as "Atsumu Miya" or "Motoya Komori" instead of "Miya・Komori". (The chosen card name remains active until the end of the turn. Count this card as 1 character on the court.)',
+  'HV-PR-060':
+    'When you play this card, treat its card name as "Shoyo Hinata" or "Kanji Koganegawa" instead of "Hinata・Koganegawa". (The chosen card name remains active until the end of the turn. Count this card as 1 character on the court.)',
+  'HV-PR-061':
+    'When you play this card, treat its card name as "Akira Kunimi" or "Tsutomu Goshiki" instead of "Kunimi・Goshiki". (The chosen card name remains active until the end of the turn. Count this card as 1 character on the court.)',
+  'HV-PR-062':
+    'When you play this card, treat its card name as "Lev Haiba" or "Kotaro Bokuto" instead of "Haiba・Bokuto". (The chosen card name remains active until the end of the turn. Count this card as 1 character on the court.)',
+  'HV-PR-063':
+    '[Draw]\n[Once per Turn] Say "Jump Victory Carnival Is the Best!!" and make a peace sign to use this skill. Both you and your opponent may draw 2 cards.',
+  'HV-PR-067':
+    'When you play this card, treat its card name as "Ryunosuke Tanaka" or "Daichi Sawamura" instead of "Tanaka・Sawamura". (The chosen card name remains active until the end of the turn. Count this card as 1 character on the court.)',
+  'HV-PR-068':
+    'When you play this card, treat its card name as "Osamu Miya" or "Rintaro Suna" instead of "Osamu Miya・Suna". (The chosen card name remains active until the end of the turn. Count this card as 1 character on the court.)',
+  'HV-PR-069':
+    'When you play this card, treat its card name as "Toru Oikawa" or "Yutaro Kindaichi" instead of "Oikawa・Kindaichi". (The chosen card name remains active until the end of the turn. Count this card as 1 character on the court.)',
+  'HV-PR-070':
+    'When you play this card, treat its card name as "Takanobu Aone" or "Kenji Futakuchi" instead of "Aone・Futakuchi". (The chosen card name remains active until the end of the turn. Count this card as 1 character on the court.)',
+  'HV-PR-078':
+    '[Draw]\nIf you have 4 cards in your hand, add up to 1 1st Year Guts from one of your areas to your hand.',
+  'HV-PR-080':
+    '[Enter] [Attack Area]\nIf your Set character is "Tobio Kageyama", you may pay 2 or 3 Guts to use this skill. If all paid cards are "Shoyo Hinata", this character gets +3 Attack Point, and an additional +X Attack Point, where X is the number of cards paid.',
+  'HV-PR-081':
+    '[Enter] [Serve Area] [Attack Area]\nIf all of your characters are Youth, you may put 1 or 2 Youth Event cards from your Event Area into your Drop Area to use this skill. One parameter of this character gets +2, and if 2 cards were put into your Drop Area, it gets an additional +1 Attack Point and [Block Out (2)].',
+  'HV-PR-082':
+    '[Attack Phase] [Hand]\n[Pay 3 Guts from your Attack Area]: If your Nekoma Attack character has an original Attack Point of 3, [Back Attack (5)].',
+  'HV-PR-083':
+    '[Enter] [Block Area]\nYou may put 1 Date Tech Event card from your hand into your Event Area to use this skill. This character gets +3 Block Point, and when your Block succeeds this turn, [Stuffed (6)].',
+  'HV-PR-084':
+    '[Attack]\n[Once per Turn] Draw 1 card, and one of your "Taketora Yamamoto" characters gets +1 Attack Point. If that character entered by a skill this turn, it gets an additional +1 Attack Point.',
+  'HV-PR-085':
+    '[Draw]\nYou may pay 9 total Guts from your court to use this skill. Draw 3 cards with feeling.',
+  'HV-PR-102':
+    'When you play this card, treat its card name as "Shoyo Hinata" or "Tobio Kageyama" instead of "Hinata・Kageyama". (The chosen card name remains active until the end of the turn. Count this card as 1 character on the court.)',
+  'HV-PR-103':
+    'When you play this card, treat its card name as "Takanobu Aone" or "Kenji Futakuchi" instead of "Aone・Futakuchi". (The chosen card name remains active until the end of the turn. Count this card as 1 character on the court.)',
+  'HV-PR-104':
+    'When you play this card, treat its card name as "Toru Oikawa" or "Hajime Iwaizumi" instead of "Oikawa・Iwaizumi". (The chosen card name remains active until the end of the turn. Count this card as 1 character on the court.)',
+
+  // =========================================================================
+  // Lote 4 — HVBP & HVBP2 (Donpisha Decks)
+  // =========================================================================
+  'HVBP-001':
+    '[Enter] [Attack Area]\nYou may discard 1 card from your hand to use this skill. This character gets +2 Attack Point.',
+  'HVBP-002':
+    '[Enter] [Attack Area]\nYou may discard 1 card from your hand to use this skill. This character gets +2 Attack Point.',
+  'HVBP-003':
+    '[Enter] [Set Area]\nYou may pay 2 Guts to use this skill. Draw 1 card.',
+  'HVBP-004':
+    '[Enter] [Set Area]\nYou may pay 2 Guts to use this skill. Draw 1 card.',
+  'HVBP-009':
+    '[Enter] [Receive Area] [Attack Area]\nYou may pay 2 Guts to use this skill. This character gets +1 Receive Point or +1 Attack Point.',
+  'HVBP-013':
+    "[Attack]\nOne of your characters gets +1 Attack Point. Then, if your Set character is \"Tobio Kageyama\" and your Attack character is \"Shoyo Hinata\", during your opponent's next turn, your opponent can put no more than 2 Block characters onto the court.",
+  'HVBP-014':
+    '[Receive]\nOne of your characters gets +1 Receive Point. Then, if you have 3 or fewer cards in your hand, draw 1 card.',
+  'HVBP2-001':
+    '[Enter] [Attack Area]\nYou may discard 1 card from your hand to use this skill. This character gets +2 Attack Point.',
+  'HVBP2-002':
+    '[Enter] [Set Area]\nYou may pay 2 Guts to use this skill. Draw 1 card.',
+  'HVBP2-008':
+    '[Enter] [Receive Area] [Attack Area]\nYou may pay 2 Guts to use this skill. This character gets +1 Receive Point or +1 Attack Point.',
+  'HVBP2-012':
+    "[Attack]\nOne of your characters gets +1 Attack Point. If your Set character is \"Tobio Kageyama\" and your Attack character is \"Shoyo Hinata\", during your opponent's next turn, your opponent can put no more than 2 Block characters onto the court.",
+  'HVBP2-013':
+    '[Receive]\nOne of your characters gets +1 Receive Point. If you have 3 or fewer cards in your hand, draw 1 card.',
+};
+
+/**
+ * Exact reprints / shared-skill aliases so reprints reuse existing handlers
+ * instead of duplicating logic in the engine registry.
+ */
+export const ALIAS_OF_BY_BASE_ID = {
+  'HV-PR-056': 'HV-P03-029',
+  'HV-PR-065': 'HV-D01-006-EN',
+  'HV-PR-066': 'HV-D04-003',
+  'HV-PR-073': 'HV-D04-003',
+  'HV-PR-074': 'HV-P01-004-EN',
+  'HV-PR-076': 'HV-P04-015',
+  'HV-PR-079': 'HV-P03-050',
+  'HV-PR-086': 'HV-PR-019-EN',
+  'HV-PR-087': 'HV-P01-005-EN',
+  'HV-PR-088': 'HV-P04-015',
+  'HV-PR-089': 'HV-P01-017-EN',
+  'HV-PR-091': 'HV-PR-006-EN',
+  'HV-PR-092': 'HV-P02-015-EN',
+  'HV-PR-095': 'HV-P01-001-EN',
+  'HV-PR-096': 'HV-P04-008',
+  'HV-PR-102': 'HV-PR-012-EN',
+  'HV-PR-103': 'HV-PR-039-EN',
+  'HV-PR-104': 'HV-PR-009',
+  'HVBP-001': 'HV-PR-003-EN',
+  'HVBP-002': 'HV-PR-003-EN',
+  'HVBP-003': 'HV-PR-004-EN',
+  'HVBP-004': 'HV-PR-004-EN',
+  'HVBP2-001': 'HV-PR-003-EN',
+  'HVBP2-002': 'HV-PR-004-EN',
+  'HVBP2-008': 'HVBP-009',
+  'HVBP2-012': 'HVBP-013',
+  'HVBP2-013': 'HVBP-014',
 };

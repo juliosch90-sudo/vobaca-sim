@@ -27,6 +27,7 @@ import {
   cardHasEventPhaseTag,
   getDualNameOptions,
   getHandSkillPhases,
+  handSkillBackAttacks,
   handSkillPutsSelfInEventArea,
   parseCardSkill,
 } from './skillParser.js';
@@ -69,6 +70,7 @@ export function emptyModifiers(): PhasePowerModifiers {
     tossCharEnterBonus: 0,
     banReceiveCharNames: [],
     backAttackBonus: 0,
+    attackEnteredBySkill: false,
     namedAttackBuffs: {},
     drawOnOwnEventDropCardNo: null,
     opponentNextAttackPenalty: 0,
@@ -800,14 +802,35 @@ export function getCardPlayability(
   }
 
   const handPhases = getHandSkillPhases(card);
+  const parsedForHandCheck = handPhases.length > 0 ? parseCardSkill(card) : null;
+  const handOnceUsed = Boolean(
+    parsedForHandCheck?.oncePerTurnKey &&
+      (state.modifiers.oncePerTurnUsed ?? []).includes(
+        parsedForHandCheck.oncePerTurnKey
+      )
+  );
+  const backAttackHandLegal = (() => {
+    if (!handSkillBackAttacks(card)) return true;
+    const curAtk = topCard(player.court.attack);
+    const curAtkSchool = `${curAtk?.card.school ?? ''} ${curAtk?.card.affiliation ?? ''}`.toLowerCase();
+    return (
+      curAtk !== null &&
+      curAtkSchool.includes('nekoma') &&
+      curAtk.card.stats.attack === 3 &&
+      getZoneGutsCount(player.court, 'attack') >= 3
+    );
+  })();
   const canUseHandSkillNow =
-    (state.phase === 'RECEIVE' &&
+    !handOnceUsed &&
+    ((state.phase === 'RECEIVE' &&
       handPhases.includes('RECEIVE') &&
       !state.pendingDebuffs[playerId].silenceHandReceive) ||
-    (state.phase === 'ATTACK' && handPhases.includes('ATTACK')) ||
-    (state.phase === 'BLOCK' &&
-      state.incomingSource === 'ATTACK' &&
-      handPhases.includes('BLOCK'));
+      (state.phase === 'ATTACK' &&
+        handPhases.includes('ATTACK') &&
+        backAttackHandLegal) ||
+      (state.phase === 'BLOCK' &&
+        state.incomingSource === 'ATTACK' &&
+        handPhases.includes('BLOCK')));
 
   const isNameBlocked = (forbiddenNames: (string | null | undefined)[]): boolean => {
     const blocked = new Set(forbiddenNames.filter((n): n is string => Boolean(n)));
@@ -1190,6 +1213,7 @@ export function playCardFromHand(
 
     const parsedHand = parseCardSkill(instance.card);
     const goesToEventArea = handSkillPutsSelfInEventArea(instance.card);
+    const isBackAttackHand = handSkillBackAttacks(instance.card);
     const handFallbackZone: GutsZoneKey =
       state.phase === 'BLOCK'
         ? 'block0'
@@ -1197,7 +1221,88 @@ export function playCardFromHand(
           ? 'attack'
           : 'receive';
 
-    if (!canAlsoEnterCourt) {
+    if (isBackAttackHand) {
+      // HV-PR-082 Taketora Yamamoto: [Attack Phase][Hand] pays 3 Guts from Attack Area (does NOT discard self!) and enters Attack via [Back Attack (5)]
+      const curAtkTop = topCard(player.court.attack);
+      const curAtkSchool = `${curAtkTop?.card.school ?? ''} ${curAtkTop?.card.affiliation ?? ''}`.toLowerCase();
+      const canBackAttack =
+        curAtkTop !== null &&
+        curAtkSchool.includes('nekoma') &&
+        curAtkTop.card.stats.attack === 3 &&
+        getZoneGutsCount(player.court, 'attack') >= 3;
+      if (canBackAttack) {
+        if (!canAlsoEnterCourt) {
+          return enqueueDirectAction(
+            state,
+            playerId,
+            instance.card,
+            {
+              type: 'CHOOSE_OPTION',
+              promptTitle: `${instance.card.name} — [Back Attack (5)] da Mão?`,
+              promptDescription:
+                'Pague 3 Guts da Área de Ataque para entrar Taketora Yamamoto como [Back Attack (5)].',
+              options: [
+                {
+                  id: 'back_attack_hand',
+                  label: 'Pagar 3 Guts do Ataque → [Back Attack (5)]',
+                  requiresGuts: { count: 3, zones: ['attack'] },
+                  actions: [
+                    { type: 'PAY_GUTS', count: 3, zones: ['attack'] },
+                    {
+                      type: 'BACK_ATTACK',
+                      fromZone: 'hand',
+                      power: 5,
+                      cardUid: instance.uid,
+                    },
+                  ],
+                },
+                { id: 'skip', label: 'Não ativar', actions: [] },
+              ],
+            },
+            'attack',
+            rng
+          );
+        }
+        return enqueueDirectAction(
+          state,
+          playerId,
+          instance.card,
+          {
+            type: 'CHOOSE_OPTION',
+            promptTitle: `${instance.card.name} — Como jogar esta carta?`,
+            promptDescription:
+              'Jogue normalmente na Área de Ataque OU use [Attack Phase][Hand] pagando 3 Guts do Ataque.',
+            options: [
+              {
+                id: 'back_attack_hand',
+                label: 'Usar [Hand] (3 Guts ATK → Back Attack 5)',
+                description: 'Paga 3 Guts do Ataque e entra com ATK 5.',
+                requiresGuts: { count: 3, zones: ['attack'] },
+                actions: [
+                  { type: 'PAY_GUTS', count: 3, zones: ['attack'] },
+                  {
+                    type: 'BACK_ATTACK',
+                    fromZone: 'hand',
+                    power: 5,
+                    cardUid: instance.uid,
+                  },
+                ],
+              },
+              {
+                id: 'enter_court',
+                label: `Jogar em Quadra (ATK ${instance.card.stats.attack})`,
+                description: 'Posiciona este personagem na Área de Ataque.',
+                actions: [{ type: 'ENTER_COURT_FROM_HAND', cardUid: instance.uid }],
+              },
+            ],
+          },
+          'attack',
+          rng
+        );
+      }
+      if (!canAlsoEnterCourt) return state;
+      // Otherwise (!canBackAttack && canAlsoEnterCourt): fall through to normal Attack court entry!
+    } else if (!canAlsoEnterCourt) {
       if (
         parsedHand.oncePerTurnKey &&
         (state.modifiers.oncePerTurnUsed ?? []).includes(
@@ -1238,47 +1343,47 @@ export function playCardFromHand(
         handFallbackZone,
         rng
       );
+    } else if (!isBackAttackHand) {
+      const costAction = goesToEventArea
+        ? ({ type: 'MOVE_SELF_HAND_TO_EVENT_AREA', cardUid: instance.uid } as const)
+        : ({ type: 'DISCARD_SELF_FROM_HAND', cardUid: instance.uid } as const);
+      return enqueueDirectAction(
+        state,
+        playerId,
+        instance.card,
+        {
+          type: 'CHOOSE_OPTION',
+          promptTitle: `${instance.card.name} — Como jogar esta carta?`,
+          promptDescription: goesToEventArea
+            ? 'Você pode posicionar este personagem em quadra OU colocá-lo da mão na Área de Eventos para usar sua habilidade [Hand].'
+            : 'Você pode posicionar este personagem em quadra OU descartá-lo da mão para usar sua habilidade [Hand].',
+          options: [
+            {
+              id: 'use_hand_skill',
+              label: goesToEventArea
+                ? 'Usar Habilidade [Hand] (Colocar na Área de Eventos)'
+                : 'Usar Habilidade [Hand] (Descartar da mão)',
+              description: parsedHand.summary,
+              actions: [costAction, ...parsedHand.actions],
+            },
+            {
+              id: 'enter_court',
+              label: `Jogar em Quadra (${
+                state.phase === 'BLOCK'
+                  ? `BLK ${instance.card.stats.block}`
+                  : state.phase === 'ATTACK'
+                    ? `ATK ${instance.card.stats.attack}`
+                    : `RCV ${instance.card.stats.receive}`
+              })`,
+              description: 'Posiciona este personagem na área da quadra.',
+              actions: [{ type: 'ENTER_COURT_FROM_HAND', cardUid: instance.uid }],
+            },
+          ],
+        },
+        handFallbackZone,
+        rng
+      );
     }
-
-    const costAction = goesToEventArea
-      ? ({ type: 'MOVE_SELF_HAND_TO_EVENT_AREA', cardUid: instance.uid } as const)
-      : ({ type: 'DISCARD_SELF_FROM_HAND', cardUid: instance.uid } as const);
-    return enqueueDirectAction(
-      state,
-      playerId,
-      instance.card,
-      {
-        type: 'CHOOSE_OPTION',
-        promptTitle: `${instance.card.name} — Como jogar esta carta?`,
-        promptDescription: goesToEventArea
-          ? 'Você pode posicionar este personagem em quadra OU colocá-lo da mão na Área de Eventos para usar sua habilidade [Hand].'
-          : 'Você pode posicionar este personagem em quadra OU descartá-lo da mão para usar sua habilidade [Hand].',
-        options: [
-          {
-            id: 'use_hand_skill',
-            label: goesToEventArea
-              ? 'Usar Habilidade [Hand] (Colocar na Área de Eventos)'
-              : 'Usar Habilidade [Hand] (Descartar da mão)',
-            description: parsedHand.summary,
-            actions: [costAction, ...parsedHand.actions],
-          },
-          {
-            id: 'enter_court',
-            label: `Jogar em Quadra (${
-              state.phase === 'BLOCK'
-                ? `BLK ${instance.card.stats.block}`
-                : state.phase === 'ATTACK'
-                  ? `ATK ${instance.card.stats.attack}`
-                  : `RCV ${instance.card.stats.receive}`
-            })`,
-            description: 'Posiciona este personagem na área da quadra.',
-            actions: [{ type: 'ENTER_COURT_FROM_HAND', cardUid: instance.uid }],
-          },
-        ],
-      },
-      handFallbackZone,
-      rng
-    );
   }
 
   let court = { ...updatedPlayer.court };

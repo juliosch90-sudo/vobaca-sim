@@ -4885,7 +4885,7 @@
       "attack": null,
       "block": null
     },
-    "skillText": "[Set]\n[Once per Turn] You may use this skill if your Set character is \"Atsumu Miya\". Draw 1 card and that character gets +1 Set Point. Furthermore, look at the top 3 cards of your deck, reveal up to 1 \"SPOT ON!!\" among them and add it to your hand, and put the rest on the bottom of your deck in any order.",
+    "skillText": "[Set]\n[Once per Turn] You may use this skill if your Set character is \"Atsumu Miya\". Draw 1 card and that character gets +1 Set Point. Furthermore, look at the top 3 cards of your deck, reveal up to 1 \"PERFECTO!\" among them and add it to your hand, and put the rest on the bottom of your deck in any order.",
     "skillJa": "[=トス]\n[=ターン1]自分のトスキャラが「宮 侑」の場合に使える。カード1枚を引き、そのキャラのトスポイントに+1する。さらに、自分のデッキの上から3枚を見て、その中の「どん ぴしゃり」1枚までを公開し、そのカードを手札に加える。加えなかったカードを好きな順番でデッキの下に置く。",
     "annotation": "[Once per Turn]: You can use this skill only once per turn.",
     "noteJa": "[=ターン1]…このターン中、このカードと同じカード名の自分のカードのスキルを無効にする。",
@@ -4919,7 +4919,7 @@
       "attack": null,
       "block": null
     },
-    "skillText": "[Set]\n[Once per Turn] You may use this skill if your Set character is \"Atsumu Miya\". Draw 1 card and that character gets +1 Set Point. Furthermore, look at the top 3 cards of your deck, reveal up to 1 \"SPOT ON!!\" among them and add it to your hand, and put the rest on the bottom of your deck in any order.",
+    "skillText": "[Set]\n[Once per Turn] You may use this skill if your Set character is \"Atsumu Miya\". Draw 1 card and that character gets +1 Set Point. Furthermore, look at the top 3 cards of your deck, reveal up to 1 \"PERFECTO!\" among them and add it to your hand, and put the rest on the bottom of your deck in any order.",
     "skillJa": "[=トス]\n[=ターン1]自分のトスキャラが「宮 侑」の場合に使える。カード1枚を引き、そのキャラのトスポイントに+1する。さらに、自分のデッキの上から3枚を見て、その中の「どん ぴしゃり」1枚までを公開し、そのカードを手札に加える。加えなかったカードを好きな順番でデッキの下に置く。",
     "annotation": null,
     "noteJa": null,

@@ -115,6 +115,7 @@ export interface PhasePowerModifiers {
   tossCharEnterBonus?: number;
   banReceiveCharNames?: string[];
   backAttackBonus?: number;
+  attackEnteredBySkill?: boolean;
   namedAttackBuffs?: Record<string, number>;
   drawOnOwnEventDropCardNo?: string | null;
   opponentNextAttackPenalty: number;

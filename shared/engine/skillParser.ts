@@ -12,6 +12,7 @@ import {
   cardHasEventPhaseTag,
   getDualNameOptions,
   getHandSkillPhases,
+  handSkillBackAttacks,
   handSkillPutsSelfInEventArea,
   parseRegisteredCardSkill,
 } from './cardSkillRegistry.js';
@@ -20,6 +21,7 @@ export {
   cardHasEventPhaseTag,
   getDualNameOptions,
   getHandSkillPhases,
+  handSkillBackAttacks,
   handSkillPutsSelfInEventArea,
 };
 

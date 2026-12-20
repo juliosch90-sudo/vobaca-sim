@@ -2717,6 +2717,367 @@ export function lookupJpP04CardSkill(
         summary: 'All Neighborhood Assoc.: Compra 1 + +1 RCV (≥4 cópias na Event Area: +1 ATK)',
       };
 
+    // =========================================================================
+    // LOTE 4 — HV-PR (JP Promos) & HVBP / HVBP2 (Donpisha Decks)
+    // =========================================================================
+
+    case 'HV-PR-001': // Shoyo Hinata (Asas São Paulo)
+      return {
+        triggers: ['ON_SERVE', 'ON_RECEIVE', 'ON_TOSS', 'ON_ATTACK', 'ON_BLOCK'],
+        condition: { requireEnteredOnName: 'Shoyo Hinata' },
+        actions: [
+          {
+            type: 'CHOOSE_OPTION',
+            promptTitle: `${card.name} — Escolher Parâmetro (+1)`,
+            promptDescription: 'Entrou sobre "Shoyo Hinata": escolha +1 em 1 parâmetro.',
+            options: paramOptions(card, 1),
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: 'Sobre "Shoyo Hinata": +1 em 1 parâmetro',
+      };
+
+    case 'HV-PR-002': // Tobio Kageyama (Ifviga Torino)
+      return {
+        triggers: ['ON_SERVE', 'ON_RECEIVE', 'ON_TOSS', 'ON_ATTACK', 'ON_BLOCK'],
+        condition: { requireEnteredOnName: 'Tobio Kageyama' },
+        actions: [
+          {
+            type: 'CHOOSE_OPTION',
+            promptTitle: `${card.name} — Escolher Parâmetro (+1)`,
+            promptDescription: 'Entrou sobre "Tobio Kageyama": escolha +1 em 1 parâmetro.',
+            options: paramOptions(card, 1),
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: 'Sobre "Tobio Kageyama": +1 em 1 parâmetro',
+      };
+
+    case 'HV-PR-063': // Jump Victory Carnival Is the Best!! [Draw][Once per Turn]
+      return {
+        triggers: ['ON_PLAY', 'ON_RECEIVE'],
+        oncePerTurnKey: 'HV-PR-063',
+        actions: [
+          {
+            type: 'CHOOSE_OPTION',
+            promptTitle: `${card.name} — "Jump Victory Carnival Is the Best!!" ✌️`,
+            promptDescription:
+              'Você e seu oponente podem comprar 2 cartas cada.',
+            options: [
+              {
+                id: 'jvc_draw2',
+                label: 'Ambos compram 2 cartas ✌️',
+                actions: [{ type: 'BOTH_DRAW', count: 2 }],
+              },
+              { id: 'skip', label: 'Não comprar', actions: [] },
+            ],
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: '1x/turno: Ambos podem comprar 2 cartas',
+      };
+
+    case 'HV-PR-078': // Challengers [Draw]
+      return {
+        triggers: ['ON_PLAY', 'ON_RECEIVE'],
+        condition: { minSelfHand: 4, maxSelfHand: 4 },
+        actions: [
+          {
+            type: 'SELECT_DISTINCT_GUTS_TO_HAND',
+            count: 1,
+            filter: { years: ['1st Year'], label: '1st Year' },
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: 'Mão = 4: pega até 1 Guts 1st Year de uma área para a mão',
+      };
+
+    case 'HV-PR-080': // Shoyo Hinata [Enter][Attack Area]
+      return {
+        triggers: ['ON_ATTACK'],
+        condition: { requireTossNames: ['Tobio Kageyama'] },
+        actions: [
+          {
+            type: 'CHOOSE_OPTION',
+            promptTitle: `${card.name} — Pagar 2 ou 3 Guts (Hinata)?`,
+            promptDescription:
+              'Set "Tobio Kageyama": pague 2 ou 3 Guts; se todos forem "Shoyo Hinata", +3 + X ATK (+5 ou +6 ATK).',
+            options: [
+              {
+                id: 'pay3_hinata_pr',
+                label: 'Pagar 3 Guts (+6 ATK se todos "Shoyo Hinata")',
+                requiresGuts: { count: 3, zones: ['attack'] },
+                actions: [
+                  {
+                    type: 'PAY_GUTS_CHECK_FILTER',
+                    count: 3,
+                    zones: ['attack'],
+                    filter: { names: ['Shoyo Hinata'], label: 'Shoyo Hinata' },
+                    onMatchedActions: [
+                      { type: 'MODIFY_POWER', stat: 'attack', amount: 6, note: card.name },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: 'pay2_hinata_pr',
+                label: 'Pagar 2 Guts (+5 ATK se todos "Shoyo Hinata")',
+                requiresGuts: { count: 2, zones: ['attack'] },
+                actions: [
+                  {
+                    type: 'PAY_GUTS_CHECK_FILTER',
+                    count: 2,
+                    zones: ['attack'],
+                    filter: { names: ['Shoyo Hinata'], label: 'Shoyo Hinata' },
+                    onMatchedActions: [
+                      { type: 'MODIFY_POWER', stat: 'attack', amount: 5, note: card.name },
+                    ],
+                  },
+                ],
+              },
+              { id: 'skip', label: 'Não ativar', actions: [] },
+            ],
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: 'Set Kageyama: 2 ou 3 Guts Hinata → +5 ou +6 ATK',
+      };
+
+    case 'HV-PR-081': // Kiyoomi Sakusa [Enter][Serve/Attack Area]
+      return {
+        triggers: ['ON_SERVE', 'ON_ATTACK'],
+        condition: { requireAllCharactersSchool: 'Youth' },
+        actions: [
+          {
+            type: 'CHOOSE_OPTION',
+            promptTitle: `${card.name} — Dropar 1 ou 2 Eventos Youth da Event Area?`,
+            promptDescription:
+              'All Youth: 1 Evento (+2 Parâmetro) ou 2 Eventos (+2 Parâmetro, +1 ATK e [Block Out (2)]).',
+            options: [
+              {
+                id: 'drop2_sakusa_pr',
+                label: 'Dropar 2 Eventos Youth (+2 Param, +1 ATK + Block Out 2)',
+                requiresOwnEventCards: {
+                  count: 2,
+                  filter: { school: 'Youth', cardType: 'Event', label: 'Evento Youth' },
+                },
+                actions: [
+                  {
+                    type: 'DROP_OWN_EVENT_CARDS',
+                    count: 2,
+                    filter: { school: 'Youth', cardType: 'Event', label: 'Evento Youth' },
+                    onDroppedActions: [
+                      {
+                        type: 'CHOOSE_OPTION',
+                        promptTitle: `${card.name} — Escolher Parâmetro (+2)`,
+                        promptDescription: 'Escolha qual parâmetro recebe +2:',
+                        options: paramOptions(card, 2),
+                      },
+                      { type: 'MODIFY_POWER', stat: 'attack', amount: 1, note: card.name },
+                      { type: 'SET_TURN_FLAGS', opponentNextBlockOutMaxOrigBlock: 2 },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: 'drop1_sakusa_pr',
+                label: 'Dropar 1 Evento Youth (+2 Parâmetro)',
+                requiresOwnEventCards: {
+                  count: 1,
+                  filter: { school: 'Youth', cardType: 'Event', label: 'Evento Youth' },
+                },
+                actions: [
+                  {
+                    type: 'DROP_OWN_EVENT_CARDS',
+                    count: 1,
+                    filter: { school: 'Youth', cardType: 'Event', label: 'Evento Youth' },
+                    onDroppedActions: [
+                      {
+                        type: 'CHOOSE_OPTION',
+                        promptTitle: `${card.name} — Escolher Parâmetro (+2)`,
+                        promptDescription: 'Escolha qual parâmetro recebe +2:',
+                        options: paramOptions(card, 2),
+                      },
+                    ],
+                  },
+                ],
+              },
+              { id: 'skip', label: 'Não ativar', actions: [] },
+            ],
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: 'All Youth: Drop 1 ou 2 Eventos Youth → +2 Param (+1 ATK + Block Out 2 com 2)',
+      };
+
+    case 'HV-PR-082': // Taketora Yamamoto [Attack Phase][Hand] Back Attack (5)
+      return {
+        triggers: ['ON_PLAY', 'ON_ATTACK'],
+        actions: [
+          { type: 'PAY_GUTS', count: 3, zones: ['attack'] },
+          { type: 'BACK_ATTACK', fromZone: 'hand', power: 5 },
+        ],
+        hasUnmappedLogic: false,
+        summary: '[Attack][Hand]: 3 Guts ATK (Atacante Nekoma orig ATK 3) → [Back Attack (5)]',
+      };
+
+    case 'HV-PR-083': // Takanobu Aone [Enter][Block Area]
+      return {
+        triggers: ['ON_BLOCK'],
+        actions: [
+          {
+            type: 'CHOOSE_OPTION',
+            promptTitle: `${card.name} — Colocar Evento Date Tech na Event Area?`,
+            promptDescription:
+              'Coloque 1 Evento Date Tech da mão na Área de Eventos: +3 BLK e [Stuffed (6)] ao bloquear.',
+            options: [
+              {
+                id: 'ev_aone_pr',
+                label: 'Colocar 1 Evento Date Tech (+3 BLK + Stuffed 6)',
+                requiresHandCards: 1,
+                requiresHandFilter: {
+                  school: 'Date Tech',
+                  cardType: 'Event',
+                  label: 'Evento Date Tech',
+                },
+                actions: [
+                  {
+                    type: 'SELECT_FROM_HAND',
+                    minPick: 1,
+                    maxPick: 1,
+                    destination: 'event-area',
+                    filter: {
+                      school: 'Date Tech',
+                      cardType: 'Event',
+                      label: 'Evento Date Tech',
+                    },
+                    promptTitle: `${card.name} — Colocar Evento Date Tech`,
+                  },
+                  { type: 'MODIFY_POWER', stat: 'block', amount: 3, note: card.name },
+                  { type: 'SET_STUFFED', power: 6 },
+                ],
+              },
+              { id: 'skip', label: 'Não ativar', actions: [] },
+            ],
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: 'Colocar 1 Evento Date Tech da mão → +3 BLK + [Stuffed (6)]',
+      };
+
+    case 'HV-PR-084': // I Can't Afford to Lose. [Attack][Once per Turn]
+      return {
+        triggers: ['ON_PLAY', 'ON_ATTACK'],
+        oncePerTurnKey: 'HV-PR-084',
+        actions: [
+          { type: 'DRAW_CARDS', count: 1 },
+          { type: 'MODIFY_POWER', stat: 'attack', amount: 1, note: card.name },
+          {
+            type: 'IF_ATTACK_ENTERED_BY_SKILL',
+            actions: [
+              { type: 'MODIFY_POWER', stat: 'attack', amount: 1, note: card.name },
+            ],
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: '1x/turno: Compra 1 + +1 ATK Yamamoto (+1 extra se entrou por skill)',
+      };
+
+    case 'HV-PR-085': // Happy 1st Anniversary Vobaca!! [Draw]
+      return {
+        triggers: ['ON_PLAY', 'ON_RECEIVE'],
+        actions: [
+          {
+            type: 'CHOOSE_OPTION',
+            promptTitle: `${card.name} — Pagar 9 Guts totais da quadra (Comprar 3)?`,
+            promptDescription:
+              'Pague 9 Guts totais da sua quadra para comprar 3 cartas com emoção!',
+            options: [
+              {
+                id: 'pay9_anniv',
+                label: 'Pagar 9 Guts da quadra (Comprar 3 cartas!)',
+                requiresTotalCourtGuts: 9,
+                actions: [
+                  { type: 'PAY_GUTS_TOTAL_COURT', totalCount: 9 },
+                  { type: 'DRAW_CARDS', count: 3 },
+                ],
+              },
+              { id: 'skip', label: 'Não ativar', actions: [] },
+            ],
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: '9 Guts totais da quadra → Compra 3 cartas',
+      };
+
+    case 'HVBP-009': // Chikara Ennoshita (& HVBP2-008 Kuroo via aliasOf)
+      return {
+        triggers: ['ON_RECEIVE', 'ON_ATTACK'],
+        actions: [
+          {
+            type: 'CHOOSE_OPTION',
+            promptTitle: `${card.name} — Pagar 2 Guts (+1 RCV ou +1 ATK)?`,
+            promptDescription: 'Pague 2 Guts para +1 RCV ou +1 ATK.',
+            options: [
+              {
+                id: 'pay2_rcv1',
+                label: 'Pagar 2 Guts (+1 RCV)',
+                requiresGuts: { count: 2 },
+                actions: [
+                  { type: 'PAY_GUTS', count: 2 },
+                  { type: 'MODIFY_POWER', stat: 'receive', amount: 1, note: card.name },
+                ],
+              },
+              {
+                id: 'pay2_atk1',
+                label: 'Pagar 2 Guts (+1 ATK)',
+                requiresGuts: { count: 2 },
+                actions: [
+                  { type: 'PAY_GUTS', count: 2 },
+                  { type: 'MODIFY_POWER', stat: 'attack', amount: 1, note: card.name },
+                ],
+              },
+              { id: 'skip', label: 'Não ativar', actions: [] },
+            ],
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: '2 Guts → +1 RCV ou +1 ATK',
+      };
+
+    case 'HVBP-013': // SPOT ON!! [Attack] (& HVBP2-012 via aliasOf)
+      return {
+        triggers: ['ON_PLAY', 'ON_ATTACK'],
+        actions: [
+          { type: 'MODIFY_POWER', stat: 'attack', amount: 1, note: card.name },
+          {
+            type: 'SET_OPPONENT_MAX_BLOCKERS',
+            maxBlockers: 2,
+            requireCombo: {
+              tossName: 'Tobio Kageyama',
+              attackName: 'Shoyo Hinata',
+            },
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: '+1 ATK (se SET Kageyama + ATK Hinata → máx 2 Bloqueadores adv.)',
+      };
+
+    case 'HVBP-014': // I'm Counting on You. [Receive] (& HVBP2-013 via aliasOf)
+      return {
+        triggers: ['ON_PLAY', 'ON_RECEIVE'],
+        actions: [
+          { type: 'MODIFY_POWER', stat: 'receive', amount: 1, note: card.name },
+          {
+            type: 'IF_SELF_HAND_MAX',
+            maxHand: 3,
+            actions: [{ type: 'DRAW_CARDS', count: 1 }],
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: '+1 RCV (se mão ≤ 3 → Compra 1)',
+      };
+
     default:
       return null;
   }

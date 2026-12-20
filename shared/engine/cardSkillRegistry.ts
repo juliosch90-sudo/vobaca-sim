@@ -50,6 +50,11 @@ export function handSkillPutsSelfInEventArea(card: Card): boolean {
   return raw.includes('put this card from your hand into your event area');
 }
 
+export function handSkillBackAttacks(card: Card): boolean {
+  const raw = (card.skillText ?? '').toLowerCase();
+  return raw.includes('[hand]') && raw.includes('[back attack');
+}
+
 /**
  * Checks whether an Event card's phase header includes a given tag (e.g. 'Serve', 'Draw', 'Receive', 'Set', 'Attack', 'Block').
  */
@@ -117,8 +122,9 @@ export function parseRegisteredCardSkill(card: Card): ParsedSkillResult | null {
     };
   }
 
-  const rawKey = card.aliasOf ?? card.cardNo;
-  const lookupKey = rawKey.endsWith('-EN') ? rawKey : (card.baseId ?? rawKey);
+  const lookupKey =
+    card.aliasOf ??
+    (card.cardNo.endsWith('-EN') ? card.cardNo : (card.baseId ?? card.cardNo));
   const jpResult = parseJpRegisteredCardSkill(card, lookupKey);
   if (jpResult) return jpResult;
 
