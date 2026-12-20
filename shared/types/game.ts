@@ -109,13 +109,28 @@ export interface PhasePowerModifiers {
   zeroedCardUids: string[];
   silencedCharacterNames: string[];
   oncePerTurnUsed?: string[];
+  preventParamReduction?: boolean;
+  receiveCharEnterBonus?: number;
+  receiveCharEnterFilter?: { school?: string; years?: string[] };
+  backAttackBonus?: number;
+  namedAttackBuffs?: Record<string, number>;
+  drawOnOwnEventDropCardNo?: string | null;
   opponentNextAttackPenalty: number;
   opponentNextTossPenalty: number;
   opponentNextReceivePenalty: number;
+  opponentNextCenterBlockerPenalty?: number;
+  opponentNextSetterTossOverride?: number | null;
+  opponentNextSetterTossPenalty?: number;
+  opponentNextLiberoReceivePenalty?: number;
   opponentNextMaxBlockers: number | null;
   opponentNextCannotBlock: boolean;
   opponentNextMinBlockRequired: number | null;
   opponentNextSilenceReceiveAndSet: boolean;
+  opponentNextSilenceAttackEvents?: boolean;
+  opponentNextSilenceBlockers?: boolean;
+  opponentNextNullifyStuffed?: boolean;
+  opponentNextNullifyDeflection?: boolean;
+  opponentNextOffenseProtected?: boolean;
   opponentNextMillOnNonDrawAdd: number;
 }
 
@@ -155,10 +170,19 @@ export interface PlayerPendingDebuffs {
   attackPenalty: number;
   tossPenalty: number;
   receivePenalty: number;
+  centerBlockerPenalty?: number;
+  setterTossOverride?: number | null;
+  setterTossPenalty?: number;
+  liberoReceivePenalty?: number;
   maxBlockers: number | null;
   cannotBlock: boolean;
   minBlockRequired: number | null;
   silenceReceiveAndSet: boolean;
+  silenceAttackEvents?: boolean;
+  silenceBlockers?: boolean;
+  nullifyStuffed?: boolean;
+  nullifyDeflection?: boolean;
+  offenseProtected?: boolean;
   millOnNonDrawAdd: number;
 }
 

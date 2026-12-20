@@ -13,9 +13,14 @@ export type PowerStatKey = 'serve' | 'receive' | 'toss' | 'attack' | 'block';
 
 export interface CardFilterSpec {
   school?: string;
+  anySchools?: string[];
   cardType?: 'Character' | 'Event';
   names?: string[];
+  excludeNames?: string[];
   positions?: string[];
+  years?: string[];
+  eventPhaseTags?: string[];
+  eventOnlyPhaseTag?: string;
   noAbility?: boolean;
   label: string;
 }
@@ -25,6 +30,9 @@ export interface ChoiceOptionDef {
   label: string;
   description?: string;
   requiresGuts?: { count: number; zones?: GutsZoneKey[] };
+  requiresMultiZoneGuts?: { zone: GutsZoneKey; count: number }[];
+  requiresTotalCourtGuts?: number;
+  requiresOwnEventCards?: { count: number; filter?: CardFilterSpec };
   requiresHandCards?: number;
   requiresHandFilter?: CardFilterSpec;
   /** Mandatory deck-top cost (official FAQ: cannot activate if deck has fewer than N cards). */
@@ -237,6 +245,131 @@ export type EffectAction =
       actions: EffectAction[];
     }
   | {
+      type: 'IF_EVENT_COUNT_ACTIONS';
+      minCount?: number;
+      maxCount?: number;
+      actions: EffectAction[];
+    }
+  | {
+      type: 'IF_OPP_HAND_ACTIONS';
+      maxOppHand: number;
+      actions: EffectAction[];
+    }
+  | {
+      type: 'IF_OPP_ORIG_ATK_ACTIONS';
+      maxOrigAtk: number;
+      actions: EffectAction[];
+    }
+  | {
+      type: 'IF_INCOMING_OFFENSE_ACTIONS';
+      minOffense?: number;
+      maxOffense?: number;
+      actions: EffectAction[];
+    }
+  | {
+      type: 'MOVE_SELF_HAND_TO_EVENT_AREA';
+      cardUid?: string;
+    }
+  | {
+      type: 'BACK_ATTACK';
+      fromZone: 'receive' | 'serve';
+      power: number;
+    }
+  | {
+      type: 'PAY_GUTS_MULTI_ZONE';
+      perZone: { zone: GutsZoneKey; count: number }[];
+    }
+  | {
+      type: 'PAY_GUTS_TOTAL_COURT';
+      totalCount: number;
+    }
+  | {
+      type: 'DROP_OWN_EVENT_CARDS';
+      count: number;
+      filter?: CardFilterSpec;
+      onDroppedActions?: EffectAction[];
+    }
+  | {
+      type: 'DROP_ALL_OPP_EVENT_CARDS';
+      filter: CardFilterSpec;
+      minDroppedForBonus?: number;
+      bonusActions?: EffectAction[];
+    }
+  | {
+      type: 'REDUCE_INCOMING_OFFENSE';
+      amount: number;
+    }
+  | {
+      type: 'END_BLOCK_TO_RECEIVE';
+      receiveBonus?: number;
+    }
+  | {
+      type: 'BOUNCE_COURT_TO_HAND';
+      zone: GutsZoneKey;
+    }
+  | {
+      type: 'ENTER_GUTS_CHAR_TO_ZONE';
+      zone: GutsZoneKey;
+      name: string;
+    }
+  | {
+      type: 'SWAP_GUTS_BETWEEN_ZONES';
+      zoneA: GutsZoneKey;
+      zoneB: GutsZoneKey;
+      filter?: CardFilterSpec;
+    }
+  | {
+      type: 'MOVE_SELF_EVENT';
+      destination: 'hand' | 'deck-bottom';
+    }
+  | {
+      type: 'SELECT_DISTINCT_GUTS_TO_HAND';
+      count: number;
+      filter?: CardFilterSpec;
+      onAddedActions?: EffectAction[];
+    }
+  | {
+      type: 'SELECT_DISTINCT_FROM_DROP';
+      count: number;
+      filter?: CardFilterSpec;
+      destination: 'hand' | 'deck-bottom';
+      onSelectedActions?: EffectAction[];
+    }
+  | {
+      type: 'DROP_OWN_COURT_CHAR';
+      zone: GutsZoneKey;
+      filter?: CardFilterSpec;
+      onDroppedActions?: EffectAction[];
+    }
+  | {
+      type: 'ADD_NAMED_ATTACK_BUFF';
+      name: string;
+      amount: number;
+    }
+  | {
+      type: 'SET_TURN_FLAGS';
+      preventParamReduction?: boolean;
+      receiveCharEnterBonus?: number;
+      receiveCharEnterFilter?: { school?: string; years?: string[] };
+      backAttackBonus?: number;
+      drawOnOwnEventDropCardNo?: string;
+      opponentNextCenterBlockerPenalty?: number;
+      opponentNextSetterTossOverride?: number;
+      opponentNextSetterTossPenalty?: number;
+      opponentNextLiberoReceivePenalty?: number;
+      opponentNextSilenceAttackEvents?: boolean;
+      opponentNextSilenceBlockers?: boolean;
+      opponentNextNullifyStuffed?: boolean;
+      opponentNextNullifyDeflection?: boolean;
+      opponentNextOffenseProtected?: boolean;
+    }
+  | {
+      type: 'SEARCH_TOP_TWO_STEP';
+      lookCount: number;
+      firstFilter: CardFilterSpec;
+      secondFilter: CardFilterSpec;
+    }
+  | {
       type: 'CHOOSE_OPTION';
       promptTitle: string;
       promptDescription: string;
@@ -347,6 +480,10 @@ export interface ParsedSkillResult {
     requireActiveCharSchool?: string;
     requireActiveCharNames?: string[];
     requireSelfScoreFewerThanOpp?: boolean;
+    maxCombinedScoreCards?: number;
+    requireEnteredOnSchool?: string;
+    requireIncomingSource?: 'SERVE' | 'ATTACK' | 'BLOCK_STUFF';
+    requireEnteredBySkill?: boolean;
     requireOddGutsInZone?: GutsZoneKey;
     requireEnteredFromHand?: boolean;
     requireSideBlocker?: boolean;

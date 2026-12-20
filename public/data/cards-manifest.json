@@ -1,7 +1,7 @@
 {
-  "version": "2026.12.20.359",
-  "updatedAt": "2026-12-20T00:45:42.968Z",
-  "totalCards": 359,
+  "version": "2026.12.20.506",
+  "updatedAt": "2026-12-20T00:51:17.631Z",
+  "totalCards": 506,
   "collections": [
     {
       "id": "en",
@@ -24,8 +24,8 @@
       "label": "HV-P03 Youth Training Camp (JP)",
       "file": "cards-p03.json",
       "language": "jp",
-      "count": 0,
-      "uniqueBaseCount": 0
+      "count": 147,
+      "uniqueBaseCount": 99
     },
     {
       "id": "p04",

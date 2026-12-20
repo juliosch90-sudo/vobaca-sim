@@ -336,7 +336,12 @@ export function enqueueTriggerEffects(
   trigger: EffectTrigger,
   sourceZone?: GutsZoneKey,
   rng: RandomIntFn = defaultRandomInt,
-  context?: { enteredFromHand?: boolean; isSideBlocker?: boolean }
+  context?: {
+    enteredFromHand?: boolean;
+    isSideBlocker?: boolean;
+    enteredOnSchool?: string;
+    enteredBySkill?: boolean;
+  }
 ): GameState {
   if (!card.skillText.trim()) {
     return state;
@@ -625,6 +630,31 @@ export function enqueueTriggerEffects(
       if (player.scoreArea.length >= opp.scoreArea.length) {
         return state;
       }
+    }
+
+    if (
+      cond.maxCombinedScoreCards !== undefined &&
+      player.scoreArea.length + opp.scoreArea.length > cond.maxCombinedScoreCards
+    ) {
+      return state;
+    }
+
+    if (cond.requireEnteredOnSchool) {
+      const prevSc = (context?.enteredOnSchool ?? '').toLowerCase();
+      if (!prevSc.includes(cond.requireEnteredOnSchool.toLowerCase())) {
+        return state;
+      }
+    }
+
+    if (
+      cond.requireIncomingSource &&
+      state.incomingSource !== cond.requireIncomingSource
+    ) {
+      return state;
+    }
+
+    if (cond.requireEnteredBySkill && !context?.enteredBySkill) {
+      return state;
     }
 
     if (cond.requireActiveCharSchool || cond.requireActiveCharNames) {
@@ -970,6 +1000,803 @@ export function processActionQueue(
       continue;
     }
 
+    if (action.type === 'IF_EVENT_COUNT_ACTIONS') {
+      const evCount = player.eventArea.length;
+      const okMin = action.minCount === undefined || evCount >= action.minCount;
+      const okMax = action.maxCount === undefined || evCount <= action.maxCount;
+      if (okMin && okMax) {
+        const followUps: QueuedEffectItem[] = action.actions.map((sub) => ({
+          id: nextEffectId('q'),
+          playerId,
+          sourceCard,
+          sourceZone,
+          trigger: head.trigger,
+          action: sub,
+        }));
+        state = { ...state, actionQueue: [...followUps, ...state.actionQueue] };
+      }
+      continue;
+    }
+
+    if (action.type === 'IF_OPP_HAND_ACTIONS') {
+      const opp = state.players[getOpponentId(playerId)];
+      if (opp.hand.length <= action.maxOppHand) {
+        const followUps: QueuedEffectItem[] = action.actions.map((sub) => ({
+          id: nextEffectId('q'),
+          playerId,
+          sourceCard,
+          sourceZone,
+          trigger: head.trigger,
+          action: sub,
+        }));
+        state = { ...state, actionQueue: [...followUps, ...state.actionQueue] };
+      }
+      continue;
+    }
+
+    if (action.type === 'IF_OPP_ORIG_ATK_ACTIONS') {
+      const opp = state.players[getOpponentId(playerId)];
+      const oppAtk = topCardOf(opp.court.attack);
+      const origAtk = oppAtk?.card.stats.attack;
+      if (origAtk !== null && origAtk !== undefined && origAtk <= action.maxOrigAtk) {
+        const followUps: QueuedEffectItem[] = action.actions.map((sub) => ({
+          id: nextEffectId('q'),
+          playerId,
+          sourceCard,
+          sourceZone,
+          trigger: head.trigger,
+          action: sub,
+        }));
+        state = { ...state, actionQueue: [...followUps, ...state.actionQueue] };
+      }
+      continue;
+    }
+
+    if (action.type === 'IF_INCOMING_OFFENSE_ACTIONS') {
+      const okMin =
+        action.minOffense === undefined ||
+        state.incomingOffense >= action.minOffense;
+      const okMax =
+        action.maxOffense === undefined ||
+        state.incomingOffense <= action.maxOffense;
+      if (okMin && okMax) {
+        const followUps: QueuedEffectItem[] = action.actions.map((sub) => ({
+          id: nextEffectId('q'),
+          playerId,
+          sourceCard,
+          sourceZone,
+          trigger: head.trigger,
+          action: sub,
+        }));
+        state = { ...state, actionQueue: [...followUps, ...state.actionQueue] };
+      }
+      continue;
+    }
+
+    if (action.type === 'MOVE_SELF_HAND_TO_EVENT_AREA') {
+      const targetUid = action.cardUid;
+      const inst = targetUid
+        ? player.hand.find((c) => c.uid === targetUid)
+        : player.hand.find((c) => c.card.id === sourceCard.id);
+      if (inst) {
+        const updatedPlayer: PlayerState = {
+          ...player,
+          hand: player.hand.filter((c) => c.uid !== inst.uid),
+          eventArea: [...player.eventArea, inst],
+        };
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Hand] ${player.name} colocou ${inst.card.name} da mão na Área de Eventos.`
+        );
+        state = {
+          ...state,
+          players: { ...state.players, [playerId]: updatedPlayer },
+          logs,
+        };
+      }
+      continue;
+    }
+
+    if (action.type === 'BACK_ATTACK') {
+      const srcStack = getStack(player.court, action.fromZone);
+      if (srcStack.length > 0) {
+        const movingCard = srcStack[srcStack.length - 1];
+        const remainingSrc = srcStack.slice(0, -1);
+        let nextCourt = setStack(player.court, action.fromZone, remainingSrc);
+        nextCourt = setStack(nextCourt, 'attack', [
+          ...nextCourt.attack,
+          movingCard,
+        ]);
+        const extra = state.modifiers.backAttackBonus ?? 0;
+        const finalAtk = action.power + extra;
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Back Attack (${action.power})] ${movingCard.card.name} moveu-se para a Área de Ataque com ATK ${finalAtk}!`
+        );
+        state = {
+          ...state,
+          players: {
+            ...state.players,
+            [playerId]: { ...player, court: nextCourt },
+          },
+          modifiers: {
+            ...state.modifiers,
+            statOverrides: { ...state.modifiers.statOverrides, attack: finalAtk },
+          },
+          logs,
+        };
+      }
+      continue;
+    }
+
+    if (action.type === 'PAY_GUTS_MULTI_ZONE') {
+      const allEnough = action.perZone.every(
+        (req) => countGutsInZones(player.court, [req.zone]) >= req.count
+      );
+      if (allEnough) {
+        let nextCourt = player.court;
+        const paidAll: CardInstance[] = [];
+        for (const req of action.perZone) {
+          const stack = getStack(nextCourt, req.zone);
+          const guts = stack.slice(0, -1);
+          const top = stack[stack.length - 1];
+          const paid = guts.slice(-req.count);
+          const kept = guts.slice(0, guts.length - paid.length);
+          nextCourt = setStack(nextCourt, req.zone, [...kept, top]);
+          paidAll.push(...paid);
+        }
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Custo] ${sourceCard.name}: pagou ${paidAll.length} Guts de múltiplas áreas → Descarte.`
+        );
+        state = {
+          ...state,
+          players: {
+            ...state.players,
+            [playerId]: {
+              ...player,
+              court: nextCourt,
+              dropArea: [...player.dropArea, ...paidAll],
+            },
+          },
+          logs,
+        };
+      }
+      continue;
+    }
+
+    if (action.type === 'PAY_GUTS_TOTAL_COURT') {
+      const allZones: GutsZoneKey[] = [
+        'serve',
+        'receive',
+        'toss',
+        'attack',
+        'block0',
+        'block1',
+        'block2',
+      ];
+      const totalAvail = countGutsInZones(player.court, allZones);
+      if (totalAvail >= action.totalCount) {
+        let remaining = action.totalCount;
+        let nextCourt = player.court;
+        const paidAll: CardInstance[] = [];
+        for (const z of allZones) {
+          if (remaining <= 0) break;
+          const stack = getStack(nextCourt, z);
+          if (stack.length <= 1) continue;
+          const guts = stack.slice(0, -1);
+          const top = stack[stack.length - 1];
+          const take = Math.min(remaining, guts.length);
+          const paid = guts.slice(-take);
+          const kept = guts.slice(0, guts.length - take);
+          nextCourt = setStack(nextCourt, z, [...kept, top]);
+          paidAll.push(...paid);
+          remaining -= take;
+        }
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Custo] ${sourceCard.name}: pagou ${paidAll.length} Guts da quadra → Descarte.`
+        );
+        state = {
+          ...state,
+          players: {
+            ...state.players,
+            [playerId]: {
+              ...player,
+              court: nextCourt,
+              dropArea: [...player.dropArea, ...paidAll],
+            },
+          },
+          logs,
+        };
+      }
+      continue;
+    }
+
+    if (action.type === 'DROP_OWN_EVENT_CARDS') {
+      const matching = player.eventArea.filter((inst) =>
+        matchesCardFilter(inst.card, action.filter)
+      );
+      if (matching.length >= action.count) {
+        const toDrop = matching.slice(0, action.count);
+        const dropUids = new Set(toDrop.map((c) => c.uid));
+        const watchCardNo = state.modifiers.drawOnOwnEventDropCardNo;
+        const triggeredSelfDraw =
+          Boolean(watchCardNo) &&
+          toDrop.some((c) => (c.card.baseId ?? c.card.cardNo) === watchCardNo);
+
+        const updatedPlayer: PlayerState = {
+          ...player,
+          eventArea: player.eventArea.filter((c) => !dropUids.has(c.uid)),
+          dropArea: [...player.dropArea, ...toDrop],
+        };
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Eventos] ${sourceCard.name}: enviou ${toDrop.length} carta(s) da Área de Eventos ao Descarte.`
+        );
+        state = {
+          ...state,
+          players: { ...state.players, [playerId]: updatedPlayer },
+          logs,
+        };
+        const nextQueue: QueuedEffectItem[] = [];
+        if (action.onDroppedActions) {
+          for (const sub of action.onDroppedActions) {
+            nextQueue.push({
+              id: nextEffectId('q'),
+              playerId,
+              sourceCard,
+              sourceZone,
+              trigger: head.trigger,
+              action: sub,
+            });
+          }
+        }
+        if (triggeredSelfDraw) {
+          nextQueue.push({
+            id: nextEffectId('q'),
+            playerId,
+            sourceCard,
+            sourceZone,
+            trigger: head.trigger,
+            action: { type: 'DRAW_CARDS', count: 1 },
+          });
+        }
+        if (nextQueue.length > 0) {
+          state = { ...state, actionQueue: [...nextQueue, ...state.actionQueue] };
+        }
+      }
+      continue;
+    }
+
+    if (action.type === 'DROP_ALL_OPP_EVENT_CARDS') {
+      const oppId = getOpponentId(playerId);
+      const opp = state.players[oppId];
+      const toDrop = opp.eventArea.filter((c) =>
+        matchesCardFilter(c.card, action.filter)
+      );
+      if (toDrop.length > 0) {
+        const dropUids = new Set(toDrop.map((c) => c.uid));
+        const updatedOpp: PlayerState = {
+          ...opp,
+          eventArea: opp.eventArea.filter((c) => !dropUids.has(c.uid)),
+          dropArea: [...opp.dropArea, ...toDrop],
+        };
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Eventos] ${sourceCard.name}: enviou ${toDrop.length} carta(s) da Área de Eventos adversária ao Descarte.`
+        );
+        state = {
+          ...state,
+          players: { ...state.players, [oppId]: updatedOpp },
+          logs,
+        };
+        if (
+          action.bonusActions &&
+          action.minDroppedForBonus !== undefined &&
+          toDrop.length >= action.minDroppedForBonus
+        ) {
+          const followUps: QueuedEffectItem[] = action.bonusActions.map((sub) => ({
+            id: nextEffectId('q'),
+            playerId,
+            sourceCard,
+            sourceZone,
+            trigger: head.trigger,
+            action: sub,
+          }));
+          state = { ...state, actionQueue: [...followUps, ...state.actionQueue] };
+        }
+      }
+      continue;
+    }
+
+    if (action.type === 'REDUCE_INCOMING_OFFENSE') {
+      if (state.pendingDebuffs[playerId].offenseProtected) {
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Efeito] ${sourceCard.name}: Ofensiva adversária protegida contra redução neste turno.`
+        );
+        state = { ...state, logs };
+        continue;
+      }
+      const nextOffense = Math.max(0, state.incomingOffense - action.amount);
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Efeito] ${sourceCard.name}: Ofensiva adversária reduzida em -${action.amount} (para ${nextOffense}).`
+      );
+      state = { ...state, incomingOffense: nextOffense, logs };
+      continue;
+    }
+
+    if (action.type === 'END_BLOCK_TO_RECEIVE') {
+      const sideCards = [...player.court.block[1], ...player.court.block[2]];
+      const cleanedCourt: PlayerCourt = {
+        ...player.court,
+        block: [player.court.block[0], [], []],
+      };
+      const basePlayer: PlayerState = {
+        ...player,
+        court: cleanedCourt,
+        dropArea: [...player.dropArea, ...sideCards],
+      };
+      const drawRes = drawCardsForPlayer(basePlayer, 1);
+      const nextMods = emptyModifiersLocal();
+      if (action.receiveBonus) {
+        nextMods.receiveCharEnterBonus = action.receiveBonus;
+      }
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        'RECEIVE',
+        playerId,
+        `[Efeito] ${sourceCard.name}: encerrou o Bloqueio e iniciou Draw/Recepção (+${action.receiveBonus ?? 0} RCV ao entrar).`
+      );
+      state = {
+        ...state,
+        phase: 'RECEIVE',
+        playedCharacterThisPhase: false,
+        volley: {
+          receiveCharacterName: null,
+          tossCharacterName: null,
+          activeBlockSlots: [],
+        },
+        modifiers: nextMods,
+        players: { ...state.players, [playerId]: drawRes.player },
+        logs,
+      };
+      continue;
+    }
+
+    if (action.type === 'BOUNCE_COURT_TO_HAND') {
+      const stack = getStack(player.court, action.zone);
+      if (stack.length > 0) {
+        const top = stack[stack.length - 1];
+        const nextCourt = setStack(player.court, action.zone, stack.slice(0, -1));
+        const updatedPlayer: PlayerState = {
+          ...player,
+          court: nextCourt,
+          hand: [...player.hand, top],
+        };
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Efeito] ${sourceCard.name}: devolveu ${top.card.name} da quadra para a mão.`
+        );
+        state = {
+          ...state,
+          players: { ...state.players, [playerId]: updatedPlayer },
+          logs,
+        };
+        state = applyMillOnNonDrawAdd(state, playerId, 1);
+      }
+      continue;
+    }
+
+    if (action.type === 'ENTER_GUTS_CHAR_TO_ZONE') {
+      const stack = getStack(player.court, action.zone);
+      if (stack.length > 1) {
+        const guts = stack.slice(0, -1);
+        const top = stack[stack.length - 1];
+        const matchIdx = guts.findIndex(
+          (c) => c.card.name.toLowerCase() === action.name.toLowerCase()
+        );
+        if (matchIdx >= 0) {
+          const picked = guts[matchIdx];
+          const remainingGuts = guts.filter((_, i) => i !== matchIdx);
+          const nextCourt = setStack(player.court, action.zone, [
+            ...remainingGuts,
+            top,
+            picked,
+          ]);
+          const logs = appendEffectLog(
+            state.logs,
+            state.setNumber,
+            state.phase,
+            playerId,
+            `[Efeito] ${sourceCard.name}: colocou ${picked.card.name} dos Guts no topo de ${ZONE_LABELS_PT[action.zone]}.`
+          );
+          state = {
+            ...state,
+            players: {
+              ...state.players,
+              [playerId]: { ...player, court: nextCourt },
+            },
+            playedCharacterThisPhase:
+              action.zone === 'receive' && state.phase === 'RECEIVE'
+                ? true
+                : state.playedCharacterThisPhase,
+            volley:
+              action.zone === 'receive'
+                ? { ...state.volley, receiveCharacterName: picked.card.name }
+                : state.volley,
+            logs,
+          };
+        }
+      }
+      continue;
+    }
+
+    if (action.type === 'SWAP_GUTS_BETWEEN_ZONES') {
+      const stackA = getStack(player.court, action.zoneA);
+      const stackB = getStack(player.court, action.zoneB);
+      if (stackA.length > 1 && stackB.length > 1) {
+        const gutsA = stackA.slice(0, -1);
+        const topA = stackA[stackA.length - 1];
+        const gutsB = stackB.slice(0, -1);
+        const topB = stackB[stackB.length - 1];
+        const idxA = gutsA.findIndex((c) => matchesCardFilter(c.card, action.filter));
+        const idxB = gutsB.findIndex((c) => matchesCardFilter(c.card, action.filter));
+        if (idxA >= 0 && idxB >= 0) {
+          const nextGutsA = [...gutsA];
+          const nextGutsB = [...gutsB];
+          const tmp = nextGutsA[idxA];
+          nextGutsA[idxA] = nextGutsB[idxB];
+          nextGutsB[idxB] = tmp;
+          let nextCourt = setStack(player.court, action.zoneA, [
+            ...nextGutsA,
+            topA,
+          ]);
+          nextCourt = setStack(nextCourt, action.zoneB, [
+            ...nextGutsB,
+            topB,
+          ]);
+          const logs = appendEffectLog(
+            state.logs,
+            state.setNumber,
+            state.phase,
+            playerId,
+            `[Efeito] ${sourceCard.name}: trocou 1 Guts entre ${ZONE_LABELS_PT[action.zoneA]} e ${ZONE_LABELS_PT[action.zoneB]}.`
+          );
+          state = {
+            ...state,
+            players: {
+              ...state.players,
+              [playerId]: { ...player, court: nextCourt },
+            },
+            logs,
+          };
+        }
+      }
+      continue;
+    }
+
+    if (action.type === 'MOVE_SELF_EVENT') {
+      const idx = [...player.eventArea]
+        .reverse()
+        .findIndex((c) => c.card.id === sourceCard.id);
+      if (idx >= 0) {
+        const realIdx = player.eventArea.length - 1 - idx;
+        const moved = player.eventArea[realIdx];
+        const restEv = player.eventArea.filter((_, i) => i !== realIdx);
+        const updatedPlayer: PlayerState =
+          action.destination === 'hand'
+            ? { ...player, eventArea: restEv, hand: [...player.hand, moved] }
+            : { ...player, eventArea: restEv, deck: [...player.deck, moved] };
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Eventos] ${sourceCard.name} movida para ${action.destination === 'hand' ? 'a mão' : 'o fundo do baralho'}.`
+        );
+        state = {
+          ...state,
+          players: { ...state.players, [playerId]: updatedPlayer },
+          logs,
+        };
+        if (action.destination === 'hand') {
+          state = applyMillOnNonDrawAdd(state, playerId, 1);
+        }
+      }
+      continue;
+    }
+
+    if (action.type === 'SELECT_DISTINCT_GUTS_TO_HAND') {
+      const zones: GutsZoneKey[] = [
+        'serve',
+        'receive',
+        'toss',
+        'attack',
+        'block0',
+        'block1',
+        'block2',
+      ];
+      let foundZone: GutsZoneKey | null = null;
+      let picked: CardInstance[] = [];
+      for (const z of zones) {
+        const stack = getStack(player.court, z);
+        if (stack.length <= 1) continue;
+        const matching = stack
+          .slice(0, -1)
+          .filter((c) => matchesCardFilter(c.card, action.filter));
+        const byName = new Map<string, CardInstance>();
+        for (const c of matching) {
+          if (!byName.has(c.card.name)) byName.set(c.card.name, c);
+        }
+        if (byName.size >= action.count) {
+          foundZone = z;
+          picked = Array.from(byName.values()).slice(0, action.count);
+          break;
+        }
+      }
+      if (foundZone && picked.length === action.count) {
+        const pickedUids = new Set(picked.map((c) => c.uid));
+        const stack = getStack(player.court, foundZone);
+        const nextStack = stack.filter((c) => !pickedUids.has(c.uid));
+        const nextCourt = setStack(player.court, foundZone, nextStack);
+        const updatedPlayer: PlayerState = {
+          ...player,
+          court: nextCourt,
+          hand: [...player.hand, ...picked],
+        };
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Efeito] ${sourceCard.name}: adicionou ${picked.length} Guts distintos de ${ZONE_LABELS_PT[foundZone]} à mão.`
+        );
+        state = {
+          ...state,
+          players: { ...state.players, [playerId]: updatedPlayer },
+          logs,
+        };
+        state = applyMillOnNonDrawAdd(state, playerId, picked.length);
+        if (action.onAddedActions && action.onAddedActions.length > 0) {
+          const followUps: QueuedEffectItem[] = action.onAddedActions.map((sub) => ({
+            id: nextEffectId('q'),
+            playerId,
+            sourceCard,
+            sourceZone,
+            trigger: head.trigger,
+            action: sub,
+          }));
+          state = { ...state, actionQueue: [...followUps, ...state.actionQueue] };
+        }
+      }
+      continue;
+    }
+
+    if (action.type === 'SELECT_DISTINCT_FROM_DROP') {
+      const matching = player.dropArea.filter((c) =>
+        matchesCardFilter(c.card, action.filter)
+      );
+      const byName = new Map<string, CardInstance>();
+      for (const c of matching) {
+        if (!byName.has(c.card.name)) byName.set(c.card.name, c);
+      }
+      const picked = Array.from(byName.values()).slice(0, action.count);
+      if (picked.length > 0) {
+        const pickedUids = new Set(picked.map((c) => c.uid));
+        const nextDrop = player.dropArea.filter((c) => !pickedUids.has(c.uid));
+        const updatedPlayer: PlayerState =
+          action.destination === 'hand'
+            ? { ...player, dropArea: nextDrop, hand: [...player.hand, ...picked] }
+            : { ...player, dropArea: nextDrop, deck: [...player.deck, ...picked] };
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Descarte] ${sourceCard.name}: moveu ${picked.length} carta(s) do Descarte para ${action.destination === 'hand' ? 'a mão' : 'o fundo do baralho'}.`
+        );
+        state = {
+          ...state,
+          players: { ...state.players, [playerId]: updatedPlayer },
+          logs,
+        };
+        if (action.destination === 'hand') {
+          state = applyMillOnNonDrawAdd(state, playerId, picked.length);
+        }
+        if (action.onSelectedActions && action.onSelectedActions.length > 0) {
+          const followUps: QueuedEffectItem[] = action.onSelectedActions.map((sub) => ({
+            id: nextEffectId('q'),
+            playerId,
+            sourceCard,
+            sourceZone,
+            trigger: head.trigger,
+            action: sub,
+          }));
+          state = { ...state, actionQueue: [...followUps, ...state.actionQueue] };
+        }
+      }
+      continue;
+    }
+
+    if (action.type === 'DROP_OWN_COURT_CHAR') {
+      const stack = getStack(player.court, action.zone);
+      if (stack.length > 0) {
+        const top = stack[stack.length - 1];
+        if (matchesCardFilter(top.card, action.filter)) {
+          const nextCourt = setStack(player.court, action.zone, stack.slice(0, -1));
+          const updatedPlayer: PlayerState = {
+            ...player,
+            court: nextCourt,
+            dropArea: [...player.dropArea, top],
+          };
+          const logs = appendEffectLog(
+            state.logs,
+            state.setNumber,
+            state.phase,
+            playerId,
+            `[Custo] ${sourceCard.name}: enviou ${top.card.name} de ${ZONE_LABELS_PT[action.zone]} ao Descarte.`
+          );
+          state = {
+            ...state,
+            players: { ...state.players, [playerId]: updatedPlayer },
+            logs,
+          };
+          if (action.onDroppedActions && action.onDroppedActions.length > 0) {
+            const followUps: QueuedEffectItem[] = action.onDroppedActions.map((sub) => ({
+              id: nextEffectId('q'),
+              playerId,
+              sourceCard,
+              sourceZone,
+              trigger: head.trigger,
+              action: sub,
+            }));
+            state = { ...state, actionQueue: [...followUps, ...state.actionQueue] };
+          }
+        }
+      }
+      continue;
+    }
+
+    if (action.type === 'ADD_NAMED_ATTACK_BUFF') {
+      const prevMap = state.modifiers.namedAttackBuffs ?? {};
+      const nextMap = {
+        ...prevMap,
+        [action.name]: (prevMap[action.name] ?? 0) + action.amount,
+      };
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Efeito] ${sourceCard.name}: "${action.name}" receberá +${action.amount} ATK ao entrar neste turno.`
+      );
+      state = {
+        ...state,
+        modifiers: { ...state.modifiers, namedAttackBuffs: nextMap },
+        logs,
+      };
+      continue;
+    }
+
+    if (action.type === 'SET_TURN_FLAGS') {
+      const m = state.modifiers;
+      state = {
+        ...state,
+        modifiers: {
+          ...m,
+          preventParamReduction:
+            action.preventParamReduction ?? m.preventParamReduction,
+          receiveCharEnterBonus:
+            (m.receiveCharEnterBonus ?? 0) + (action.receiveCharEnterBonus ?? 0),
+          receiveCharEnterFilter:
+            action.receiveCharEnterFilter ?? m.receiveCharEnterFilter,
+          backAttackBonus:
+            (m.backAttackBonus ?? 0) + (action.backAttackBonus ?? 0),
+          drawOnOwnEventDropCardNo:
+            action.drawOnOwnEventDropCardNo ?? m.drawOnOwnEventDropCardNo,
+          opponentNextCenterBlockerPenalty:
+            (m.opponentNextCenterBlockerPenalty ?? 0) +
+            (action.opponentNextCenterBlockerPenalty ?? 0),
+          opponentNextSetterTossOverride:
+            action.opponentNextSetterTossOverride ??
+            m.opponentNextSetterTossOverride,
+          opponentNextSetterTossPenalty:
+            (m.opponentNextSetterTossPenalty ?? 0) +
+            (action.opponentNextSetterTossPenalty ?? 0),
+          opponentNextLiberoReceivePenalty:
+            (m.opponentNextLiberoReceivePenalty ?? 0) +
+            (action.opponentNextLiberoReceivePenalty ?? 0),
+          opponentNextSilenceAttackEvents:
+            action.opponentNextSilenceAttackEvents ||
+            m.opponentNextSilenceAttackEvents,
+          opponentNextSilenceBlockers:
+            action.opponentNextSilenceBlockers || m.opponentNextSilenceBlockers,
+          opponentNextNullifyStuffed:
+            action.opponentNextNullifyStuffed || m.opponentNextNullifyStuffed,
+          opponentNextNullifyDeflection:
+            action.opponentNextNullifyDeflection ||
+            m.opponentNextNullifyDeflection,
+          opponentNextOffenseProtected:
+            action.opponentNextOffenseProtected || m.opponentNextOffenseProtected,
+        },
+      };
+      continue;
+    }
+
+    if (action.type === 'SEARCH_TOP_TWO_STEP') {
+      const revealed = player.deck.slice(0, action.lookCount);
+      const restDeck = player.deck.slice(revealed.length);
+      if (revealed.length === 0) continue;
+      const firstMatch = revealed.find((c) =>
+        matchesCardFilter(c.card, action.firstFilter)
+      );
+      const added: CardInstance[] = [];
+      let remaining = revealed;
+      if (firstMatch) {
+        added.push(firstMatch);
+        remaining = remaining.filter((c) => c.uid !== firstMatch.uid);
+        const secondMatch = remaining.find((c) =>
+          matchesCardFilter(c.card, action.secondFilter)
+        );
+        if (secondMatch) {
+          added.push(secondMatch);
+          remaining = remaining.filter((c) => c.uid !== secondMatch.uid);
+        }
+      }
+      const updatedPlayer: PlayerState = {
+        ...player,
+        deck: [...restDeck, ...remaining],
+        hand: [...player.hand, ...added],
+      };
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Busca] ${sourceCard.name}: olhou ${revealed.length} do topo e adicionou ${added.length} carta(s) à mão.`
+      );
+      state = {
+        ...state,
+        players: { ...state.players, [playerId]: updatedPlayer },
+        logs,
+      };
+      if (added.length > 0) {
+        state = applyMillOnNonDrawAdd(state, playerId, added.length);
+      }
+      continue;
+    }
+
     if (action.type === 'SET_STUFFED') {
       const logs = appendEffectLog(
         state.logs,
@@ -1139,7 +1966,20 @@ export function processActionQueue(
     }
 
     if (action.type === 'DEFLECTION') {
-      const reducedOffense = Math.max(0, state.incomingOffense - action.amount);
+      if (state.pendingDebuffs[playerId].nullifyDeflection) {
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Deflection] ${sourceCard.name}: [Deflection] anulado por efeito adversário neste turno.`
+        );
+        state = { ...state, logs };
+        continue;
+      }
+      const reducedOffense = state.pendingDebuffs[playerId].offenseProtected
+        ? state.incomingOffense
+        : Math.max(0, state.incomingOffense - action.amount);
       const sideCards = [...player.court.block[1], ...player.court.block[2]];
       const cleanedCourt: PlayerCourt = {
         ...player.court,
@@ -2196,6 +3036,48 @@ export function processActionQueue(
               ...opt,
               disabled: true,
               disabledReason: `Requer ${opt.requiresGuts.count} Guts em ${areaText} (atual: ${availableGuts})`,
+            };
+          }
+        }
+        if (opt.requiresMultiZoneGuts) {
+          for (const req of opt.requiresMultiZoneGuts) {
+            const avail = countGutsInZones(player.court, [req.zone]);
+            if (avail < req.count) {
+              return {
+                ...opt,
+                disabled: true,
+                disabledReason: `Requer ${req.count} Guts em ${ZONE_LABELS_PT[req.zone]} (atual: ${avail})`,
+              };
+            }
+          }
+        }
+        if (opt.requiresTotalCourtGuts) {
+          const totalAvail = countGutsInZones(player.court, [
+            'serve',
+            'receive',
+            'toss',
+            'attack',
+            'block0',
+            'block1',
+            'block2',
+          ]);
+          if (totalAvail < opt.requiresTotalCourtGuts) {
+            return {
+              ...opt,
+              disabled: true,
+              disabledReason: `Requer ${opt.requiresTotalCourtGuts} Guts totais na quadra (atual: ${totalAvail})`,
+            };
+          }
+        }
+        if (opt.requiresOwnEventCards) {
+          const evCount = player.eventArea.filter((inst) =>
+            matchesCardFilter(inst.card, opt.requiresOwnEventCards?.filter)
+          ).length;
+          if (evCount < opt.requiresOwnEventCards.count) {
+            return {
+              ...opt,
+              disabled: true,
+              disabledReason: `Requer ${opt.requiresOwnEventCards.count} carta(s) na Área de Eventos (atual: ${evCount})`,
             };
           }
         }

@@ -5,6 +5,8 @@ import type {
   PowerStatKey,
 } from '../types/effects.js';
 
+import { parseJpRegisteredCardSkill } from './jpCardSkillRegistry.js';
+
 const ALL_COURT_TRIGGERS = [
   'ON_SERVE',
   'ON_RECEIVE',
@@ -29,13 +31,23 @@ export function getDualNameOptions(card: Card): [string, string] | null {
 /**
  * Extracts hand-activation phases for `[Block Phase][Hand]` / `[Receive Phase][Hand]` cards.
  */
-export function getHandSkillPhases(card: Card): ('RECEIVE' | 'BLOCK')[] {
+export function getHandSkillPhases(
+  card: Card
+): ('RECEIVE' | 'BLOCK' | 'ATTACK')[] {
   const raw = (card.skillText ?? '').toLowerCase();
   if (!raw.includes('[hand]')) return [];
-  const phases: ('RECEIVE' | 'BLOCK')[] = [];
-  if (raw.includes('[receive phase]')) phases.push('RECEIVE');
+  const phases: ('RECEIVE' | 'BLOCK' | 'ATTACK')[] = [];
+  if (raw.includes('[receive phase]') || raw.includes('[draw phase]')) {
+    phases.push('RECEIVE');
+  }
   if (raw.includes('[block phase]')) phases.push('BLOCK');
+  if (raw.includes('[attack phase]')) phases.push('ATTACK');
   return phases;
+}
+
+export function handSkillPutsSelfInEventArea(card: Card): boolean {
+  const raw = (card.skillText ?? '').toLowerCase();
+  return raw.includes('put this card from your hand into your event area');
 }
 
 /**
@@ -107,6 +119,9 @@ export function parseRegisteredCardSkill(card: Card): ParsedSkillResult | null {
 
   const rawKey = card.aliasOf ?? card.cardNo;
   const lookupKey = rawKey.endsWith('-EN') ? rawKey : (card.baseId ?? rawKey);
+  const jpResult = parseJpRegisteredCardSkill(card, lookupKey);
+  if (jpResult) return jpResult;
+
   switch (lookupKey) {
     // =========================================================================
     // LOTE 1 — HV-D04 (Starter Deck Aoba Johsai High School)

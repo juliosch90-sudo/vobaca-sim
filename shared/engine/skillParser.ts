@@ -12,10 +12,16 @@ import {
   cardHasEventPhaseTag,
   getDualNameOptions,
   getHandSkillPhases,
+  handSkillPutsSelfInEventArea,
   parseRegisteredCardSkill,
 } from './cardSkillRegistry.js';
 
-export { cardHasEventPhaseTag, getDualNameOptions, getHandSkillPhases };
+export {
+  cardHasEventPhaseTag,
+  getDualNameOptions,
+  getHandSkillPhases,
+  handSkillPutsSelfInEventArea,
+};
 
 const KNOWN_SCHOOLS = [
   "All-Japan Men's National Team",
@@ -67,6 +73,15 @@ export function matchesCardFilter(
       return false;
     }
   }
+  if (filter.anySchools && filter.anySchools.length > 0) {
+    const cardSchool = (card.school ?? '').toLowerCase();
+    const cardAff = (card.affiliation ?? '').toLowerCase();
+    const ok = filter.anySchools.some((sc) => {
+      const t = sc.toLowerCase();
+      return cardSchool.includes(t) || cardAff.includes(t);
+    });
+    if (!ok) return false;
+  }
   if (filter.names && filter.names.length > 0) {
     const lowerName = card.name.toLowerCase();
     const matched = filter.names.some(
@@ -74,14 +89,52 @@ export function matchesCardFilter(
     );
     if (!matched) return false;
   }
+  if (filter.excludeNames && filter.excludeNames.length > 0) {
+    const lowerName = card.name.toLowerCase();
+    const excluded = filter.excludeNames.some(
+      (n) => lowerName === n.toLowerCase()
+    );
+    if (excluded) return false;
+  }
   if (filter.positions && filter.positions.length > 0) {
     const rawPos = (card.position ?? '').trim().toLowerCase();
-    const posTokens = rawPos.split(/\s+/).filter(Boolean);
+    const posTokens = rawPos
+      .split(/[\s,/]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
     const matchedPos = filter.positions.some((p) => {
       const target = p.trim().toLowerCase();
-      return rawPos === target || posTokens.includes(target);
+      return rawPos === target || posTokens.includes(target) || rawPos.includes(target);
     });
     if (!matchedPos) return false;
+  }
+  if (filter.years && filter.years.length > 0) {
+    const cardAff = (card.affiliation ?? '').toLowerCase();
+    const cardYear = (card.year ?? '').toLowerCase();
+    const matchedYear = filter.years.some((y) => {
+      const t = y.toLowerCase();
+      return cardAff.includes(t) || cardYear.includes(t);
+    });
+    if (!matchedYear) return false;
+  }
+  if (filter.eventPhaseTags && filter.eventPhaseTags.length > 0) {
+    const ok = filter.eventPhaseTags.some((tag) =>
+      cardHasEventPhaseTag(card, tag)
+    );
+    if (!ok) return false;
+  }
+  if (filter.eventOnlyPhaseTag) {
+    if (card.cardType !== 'Event') return false;
+    const header = (card.skillText ?? '').split('\n')[0] ?? '';
+    const tags = Array.from(header.matchAll(/\[([^\]]+)\]/g)).map((m) =>
+      m[1].trim().toLowerCase()
+    );
+    if (
+      tags.length !== 1 ||
+      tags[0] !== filter.eventOnlyPhaseTag.toLowerCase()
+    ) {
+      return false;
+    }
   }
   if (filter.noAbility && card.skillText && card.skillText.trim().length > 0) {
     return false;
