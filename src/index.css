@@ -38,6 +38,20 @@
   background-size: 9px 9px;
 }
 
+/* Matte editorial charcoal halftone for Lobby */
+.bg-halftone-matte {
+  background-image: radial-gradient(
+    rgba(255, 255, 255, 0.032) 1px,
+    transparent 1px
+  );
+  background-size: 12px 12px;
+}
+
+/* Diagonal slanted card slice for Hero Key Visual */
+.clip-hero-slice {
+  clip-path: polygon(16% 0, 100% 0, 84% 100%, 0 100%);
+}
+
 /* Warm darkened Japanese gym hardwood floor texture (low visual noise) */
 .bg-gym-wood {
   background-color: #2c1c10;

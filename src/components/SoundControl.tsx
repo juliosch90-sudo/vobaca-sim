@@ -71,21 +71,21 @@ export function SoundControl({
           e.preventDefault();
           setPopoverOpen((v) => !v);
         }}
-        className={`flex items-center gap-1.5 rounded-lg border font-bold transition ${
+        className={`flex items-center gap-1.5 rounded-md border font-semibold transition ${
           compact ? 'px-2 py-1 text-xs' : 'px-2.5 py-1.5 text-xs'
         } ${
           isMuted
-            ? 'border-slate-700 bg-slate-900 text-slate-400 hover:border-slate-500 hover:text-slate-200'
-            : 'border-orange-500/40 bg-orange-500/10 text-orange-300 hover:bg-orange-500/20'
+            ? 'border-white/10 bg-[#14171f] text-slate-400 hover:border-white/20 hover:text-slate-200'
+            : 'border-white/12 bg-[#14171f] text-slate-200 hover:border-orange-500/45 hover:text-white'
         }`}
       >
         {isMuted ? (
           <svg
             viewBox="0 0 24 24"
-            className="h-4 w-4 shrink-0"
+            className="h-3.5 w-3.5 shrink-0 text-slate-400"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.75"
             strokeLinecap="round"
             strokeLinejoin="round"
             aria-hidden="true"
@@ -97,10 +97,10 @@ export function SoundControl({
         ) : (
           <svg
             viewBox="0 0 24 24"
-            className="h-4 w-4 shrink-0"
+            className="h-3.5 w-3.5 shrink-0 text-orange-400"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.75"
             strokeLinecap="round"
             strokeLinejoin="round"
             aria-hidden="true"
@@ -118,7 +118,7 @@ export function SoundControl({
       {popoverOpen && (
         <div
           data-testid="sound-volume-popover"
-          className="absolute right-0 top-full z-50 mt-1.5 w-48 rounded-xl border border-slate-700 bg-slate-900/95 p-3 shadow-2xl backdrop-blur"
+          className="absolute right-0 top-full z-50 mt-1.5 w-48 rounded-md border border-white/12 bg-[#14171f]/98 p-3 shadow-2xl backdrop-blur"
         >
           <div className="mb-2 flex items-center justify-between text-[11px]">
             <span className="font-extrabold text-white">{statusLabel}</span>

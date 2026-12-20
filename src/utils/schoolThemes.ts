@@ -14,7 +14,9 @@ export type SchoolKey =
 export interface SchoolTheme {
   key: SchoolKey;
   displayName: string;
+  shortName: string;
   kanji: string;
+  shortKanji: string;
   mottoJp: string;
   mottoPt: string;
   primary: string;
@@ -32,7 +34,9 @@ export const SCHOOL_THEMES: Record<SchoolKey, SchoolTheme> = {
   karasuno: {
     key: 'karasuno',
     displayName: 'Karasuno High School',
+    shortName: 'Karasuno',
     kanji: '烏野高校',
+    shortKanji: '烏野',
     mottoJp: '飛べ',
     mottoPt: 'VOE',
     primary: '#f97316',
@@ -50,7 +54,9 @@ export const SCHOOL_THEMES: Record<SchoolKey, SchoolTheme> = {
   nekoma: {
     key: 'nekoma',
     displayName: 'Nekoma High School',
+    shortName: 'Nekoma',
     kanji: '音駒高校',
+    shortKanji: '音駒',
     mottoJp: '繋げ',
     mottoPt: 'CONECTE',
     primary: '#dc2626',
@@ -68,7 +74,9 @@ export const SCHOOL_THEMES: Record<SchoolKey, SchoolTheme> = {
   inarizaki: {
     key: 'inarizaki',
     displayName: 'Inarizaki High School',
+    shortName: 'Inarizaki',
     kanji: '稲荷崎高校',
+    shortKanji: '稲荷崎',
     mottoJp: '思い出なんかいらん',
     mottoPt: 'SEM MEMÓRIAS',
     primary: '#eab308',
@@ -86,7 +94,9 @@ export const SCHOOL_THEMES: Record<SchoolKey, SchoolTheme> = {
   aobajohsai: {
     key: 'aobajohsai',
     displayName: 'Aoba Johsai High School',
+    shortName: 'Aoba Johsai',
     kanji: '青葉城西',
+    shortKanji: '青葉城西',
     mottoJp: 'コートを制す',
     mottoPt: 'DOMINE A QUADRA',
     primary: '#14b8a6',
@@ -104,7 +114,9 @@ export const SCHOOL_THEMES: Record<SchoolKey, SchoolTheme> = {
   fukurodani: {
     key: 'fukurodani',
     displayName: 'Fukurodani Academy',
+    shortName: 'Fukurodani',
     kanji: '梟谷学園',
+    shortKanji: '梟谷',
     mottoJp: '一球入魂',
     mottoPt: 'ALMA EM CADA BOLA',
     primary: '#facc15',
@@ -122,7 +134,9 @@ export const SCHOOL_THEMES: Record<SchoolKey, SchoolTheme> = {
   shiratorizawa: {
     key: 'shiratorizawa',
     displayName: 'Shiratorizawa Academy',
+    shortName: 'Shiratorizawa',
     kanji: '白鳥沢学園',
+    shortKanji: '白鳥沢',
     mottoJp: '強者であれ',
     mottoPt: 'SEJA FORTE',
     primary: '#9d174d',
@@ -140,7 +154,9 @@ export const SCHOOL_THEMES: Record<SchoolKey, SchoolTheme> = {
   datetech: {
     key: 'datetech',
     displayName: 'Date Tech High School',
+    shortName: 'Date Tech',
     kanji: '伊達工業',
+    shortKanji: '伊達工業',
     mottoJp: '伊達の鉄壁',
     mottoPt: 'MURALHA DE FERRO',
     primary: '#10b981',
@@ -158,7 +174,9 @@ export const SCHOOL_THEMES: Record<SchoolKey, SchoolTheme> = {
   neutral: {
     key: 'neutral',
     displayName: 'Time Personalizado',
+    shortName: 'Personalizado',
     kanji: '排球部',
+    shortKanji: '排球部',
     mottoJp: '頂の景色',
     mottoPt: 'VISTA DO TOPO',
     primary: '#f97316',

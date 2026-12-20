@@ -1,11 +1,21 @@
-import { useEffect } from 'react';
+import { useEffect, type ComponentType, type SVGProps } from 'react';
+import { BgmControl } from './components/BgmControl';
 import { CardZoomModal } from './components/CardZoomModal';
 import { CourtBoardView } from './components/CourtBoardView';
 import { DatabaseView } from './components/DatabaseView';
 import { DeckbuilderView } from './components/DeckbuilderView';
 import { HomeLobbyView } from './components/HomeLobbyView';
+import {
+  AlertTriangleIcon,
+  BookDatabaseIcon,
+  LayersIcon,
+  PlayCircleIcon,
+  PlayIcon,
+  VolleyballIcon,
+} from './components/LobbyIcons';
 import { SoundControl } from './components/SoundControl';
 import { type AppTab, useGameStore } from './store/useGameStore';
+import { bgmEngine } from './utils/bgmEngine';
 import { soundEngine } from './utils/soundEngine';
 
 export function App() {
@@ -19,73 +29,101 @@ export function App() {
   const loadCardCatalog = useGameStore((s) => s.loadCardCatalog);
   const tryAutoReconnectOnline = useGameStore((s) => s.tryAutoReconnectOnline);
 
+  const isInActiveMatch = activeTab === 'PLAY' && game !== null;
+
   useEffect(() => {
     soundEngine.initUnlockListeners();
+    bgmEngine.init();
     void loadCardCatalog().then(() => {
       tryAutoReconnectOnline();
     });
   }, [loadCardCatalog, tryAutoReconnectOnline]);
 
-  const isInActiveMatch = activeTab === 'PLAY' && game !== null;
+  useEffect(() => {
+    bgmEngine.setInLobby(!isInActiveMatch);
+  }, [isInActiveMatch]);
 
-  const navItems: { id: AppTab; label: string; badge?: string }[] = [
-    { id: 'HOME', label: '🏐 Jogar (Lobby)' },
-    { id: 'DECKBUILDER', label: '🃏 Deckbuilder', badge: String(deckCount) },
-    { id: 'DATABASE', label: '📚 Base de Cartas', badge: String(totalCards) },
+  const navItems: {
+    id: AppTab;
+    label: string;
+    icon: ComponentType<SVGProps<SVGSVGElement>>;
+    badge?: string;
+  }[] = [
+    { id: 'HOME', label: 'Jogar (Lobby)', icon: PlayCircleIcon },
+    {
+      id: 'DECKBUILDER',
+      label: 'Deckbuilder',
+      icon: LayersIcon,
+      badge: String(deckCount),
+    },
+    {
+      id: 'DATABASE',
+      label: 'Base de Cartas',
+      icon: BookDatabaseIcon,
+      badge: totalCards > 0 ? String(totalCards) : undefined,
+    },
   ];
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#090d16] text-slate-100">
+    <div className="flex h-screen flex-col overflow-hidden bg-[#0d0f14] text-slate-100">
       {/* Global Navigation Bar (hidden during active match so Court uses a single integrated header) */}
       {!isInActiveMatch && (
-        <header className="relative z-20 flex h-14 shrink-0 items-center justify-between border-b border-orange-500/20 bg-[#0b101b]/95 px-4 shadow-[0_4px_20px_rgba(0,0,0,0.45)] backdrop-blur">
-          <div className="flex items-center gap-3">
+        <header className="relative z-30 flex h-12 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#0d0f14]/95 px-4 backdrop-blur">
+          <div className="flex items-center gap-4">
             <button
               type="button"
               onClick={() => setActiveTab('HOME')}
               className="group flex items-center gap-2.5 text-left transition hover:opacity-95"
             >
-              <span className="clip-slant-both flex h-8 w-9 items-center justify-center bg-gradient-to-br from-orange-500 to-amber-500 text-base shadow-[0_0_16px_rgba(249,115,22,0.35)]">
-                🏐
+              <span className="flex h-7 w-7 items-center justify-center rounded border border-orange-500/35 bg-orange-500/12 text-orange-400">
+                <VolleyballIcon className="h-4 w-4" />
               </span>
-              <div>
-                <h1 className="font-display text-lg font-extrabold italic leading-none tracking-wider text-white">
+              <div className="leading-none">
+                <h1 className="font-display text-[17px] font-extrabold italic leading-none tracking-wider text-white">
                   <span className="text-orange-500">VOBACA</span> SIM
                 </h1>
-                <p className="hidden text-[10px] font-medium tracking-wide text-slate-400 sm:block">
-                  Simulador Haikyu!! Vobaca!! BREAK
+                <p className="mt-0.5 hidden text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-500 sm:block">
+                  Haikyu!! Vobaca!! BREAK
                 </p>
               </div>
             </button>
 
-            <nav className="ml-2 flex items-center gap-1 rounded-xl border border-slate-800/90 bg-slate-900/90 p-1">
+            <nav className="flex h-12 items-center gap-1">
               {navItems.map((item) => {
                 const isActive =
                   activeTab === item.id ||
                   (item.id === 'HOME' && activeTab === 'PLAY' && !game);
+                const Icon = item.icon;
                 return (
                   <button
                     key={item.id}
                     type="button"
                     data-testid={`nav-tab-${item.id}`}
                     onClick={() => setActiveTab(item.id)}
-                    className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                    className={`relative flex h-full items-center gap-1.5 px-3 text-xs font-semibold transition ${
                       isActive
-                        ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-slate-950 shadow-[0_0_14px_rgba(249,115,22,0.35)]'
-                        : 'text-slate-300 hover:bg-slate-800/90 hover:text-white'
+                        ? 'bg-orange-500/[0.08] text-orange-300'
+                        : 'text-slate-400 hover:bg-white/[0.03] hover:text-slate-100'
                     }`}
                   >
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
                     <span>{item.label}</span>
                     {item.badge && (
                       <span
-                        className={`font-display rounded px-1.5 py-0.5 text-[11px] font-extrabold leading-none ${
+                        className={`font-display rounded px-1.5 py-0.5 text-[11px] font-bold leading-none ${
                           isActive
-                            ? 'bg-slate-950/20 text-slate-950'
-                            : 'bg-slate-800 text-slate-400'
+                            ? 'bg-orange-500/20 text-orange-200'
+                            : 'bg-white/[0.06] text-slate-400'
                         }`}
                       >
                         {item.badge}
                       </span>
+                    )}
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-[2px] bg-orange-500"
+                      />
                     )}
                   </button>
                 );
@@ -96,23 +134,18 @@ export function App() {
                   type="button"
                   data-testid="nav-resume-match"
                   onClick={() => setActiveTab('PLAY')}
-                  className="flex items-center gap-1.5 rounded-lg bg-emerald-500/20 px-3 py-1.5 text-xs font-extrabold text-emerald-300 ring-1 ring-emerald-500/40 transition hover:bg-emerald-500/30"
+                  className="ml-1 flex items-center gap-1.5 rounded-md border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/20"
                 >
-                  <span>▶ Em Quadra</span>
+                  <PlayIcon className="h-3 w-3" />
+                  <span>Em Quadra</span>
                 </button>
               )}
             </nav>
           </div>
 
-          <div className="flex items-center gap-2 text-[11px] text-slate-400">
+          <div className="flex items-center gap-2">
             <SoundControl testId="header-sound-btn" />
-            <span className="hidden rounded-md border border-slate-800 bg-slate-900/80 px-2.5 py-1 md:inline-block">
-              Botão direito ou tecla{' '}
-              <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-bold text-slate-200">
-                Z
-              </kbd>{' '}
-              amplia a carta
-            </span>
+            <BgmControl testId="header-bgm-btn" />
           </div>
         </header>
       )}
@@ -126,7 +159,7 @@ export function App() {
           >
             {catalogError ? (
               <>
-                <div className="text-3xl">⚠️</div>
+                <AlertTriangleIcon className="h-8 w-8 text-rose-400" />
                 <p className="font-display text-xl font-extrabold uppercase text-rose-300">
                   Erro ao carregar catálogo de cartas
                 </p>
@@ -141,7 +174,7 @@ export function App() {
               </>
             ) : (
               <>
-                <div className="h-9 w-9 animate-spin rounded-full border-2 border-orange-500/30 border-t-orange-500" />
+                <div className="h-8 w-8 animate-spin rounded-full border-2 border-orange-500/30 border-t-orange-500" />
                 <p className="font-display text-base font-extrabold uppercase tracking-widest text-slate-300">
                   Carregando catálogo VOBACA!! BREAK...
                 </p>
