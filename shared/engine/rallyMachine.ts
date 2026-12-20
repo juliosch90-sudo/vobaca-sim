@@ -66,12 +66,16 @@ export function emptyModifiers(): PhasePowerModifiers {
     preventParamReduction: false,
     receiveCharEnterBonus: 0,
     receiveCharEnterFilter: undefined,
+    tossCharEnterBonus: 0,
+    banReceiveCharNames: [],
     backAttackBonus: 0,
     namedAttackBuffs: {},
     drawOnOwnEventDropCardNo: null,
     opponentNextAttackPenalty: 0,
     opponentNextTossPenalty: 0,
     opponentNextReceivePenalty: 0,
+    opponentNextBlockPenalty: 0,
+    opponentNextHighRcvPenalty: 0,
     opponentNextCenterBlockerPenalty: 0,
     opponentNextSetterTossOverride: null,
     opponentNextSetterTossPenalty: 0,
@@ -79,12 +83,19 @@ export function emptyModifiers(): PhasePowerModifiers {
     opponentNextMaxBlockers: null,
     opponentNextCannotBlock: false,
     opponentNextMinBlockRequired: null,
+    opponentNextMaxOrigReceiveAllowed: null,
+    opponentNextSkipDrawPhase: false,
     opponentNextSilenceReceiveAndSet: false,
     opponentNextSilenceAttackEvents: false,
     opponentNextSilenceBlockers: false,
+    opponentNextSilenceCenterBlocker: false,
+    opponentNextSilenceHandReceive: false,
     opponentNextNullifyStuffed: false,
     opponentNextNullifyDeflection: false,
     opponentNextOffenseProtected: false,
+    opponentNextBlockOutMaxOrigBlock: null,
+    opponentNextDrawOnHighBlocker: false,
+    opponentNextOnLostRecycle: null,
     opponentNextMillOnNonDrawAdd: 0,
   };
 }
@@ -94,6 +105,8 @@ export function emptyPendingDebuffs(): PlayerPendingDebuffs {
     attackPenalty: 0,
     tossPenalty: 0,
     receivePenalty: 0,
+    blockPenalty: 0,
+    highRcvPenalty: 0,
     centerBlockerPenalty: 0,
     setterTossOverride: null,
     setterTossPenalty: 0,
@@ -101,12 +114,19 @@ export function emptyPendingDebuffs(): PlayerPendingDebuffs {
     maxBlockers: null,
     cannotBlock: false,
     minBlockRequired: null,
+    maxOrigReceiveAllowed: null,
+    skipDrawPhase: false,
     silenceReceiveAndSet: false,
     silenceAttackEvents: false,
     silenceBlockers: false,
+    silenceCenterBlocker: false,
+    silenceHandReceive: false,
     nullifyStuffed: false,
     nullifyDeflection: false,
     offenseProtected: false,
+    blockOutMaxOrigBlock: null,
+    drawOnHighBlocker: false,
+    onLostRecycle: null,
     millOnNonDrawAdd: 0,
   };
 }
@@ -119,6 +139,10 @@ function mergeNextTurnDebuffs(
     attackPenalty: existing.attackPenalty + mods.opponentNextAttackPenalty,
     tossPenalty: existing.tossPenalty + mods.opponentNextTossPenalty,
     receivePenalty: existing.receivePenalty + mods.opponentNextReceivePenalty,
+    blockPenalty:
+      (existing.blockPenalty ?? 0) + (mods.opponentNextBlockPenalty ?? 0),
+    highRcvPenalty:
+      (existing.highRcvPenalty ?? 0) + (mods.opponentNextHighRcvPenalty ?? 0),
     centerBlockerPenalty:
       (existing.centerBlockerPenalty ?? 0) +
       (mods.opponentNextCenterBlockerPenalty ?? 0),
@@ -134,6 +158,12 @@ function mergeNextTurnDebuffs(
     cannotBlock: mods.opponentNextCannotBlock || existing.cannotBlock,
     minBlockRequired:
       mods.opponentNextMinBlockRequired ?? existing.minBlockRequired,
+    maxOrigReceiveAllowed:
+      mods.opponentNextMaxOrigReceiveAllowed ??
+      existing.maxOrigReceiveAllowed ??
+      null,
+    skipDrawPhase:
+      Boolean(mods.opponentNextSkipDrawPhase) || Boolean(existing.skipDrawPhase),
     silenceReceiveAndSet:
       mods.opponentNextSilenceReceiveAndSet || existing.silenceReceiveAndSet,
     silenceAttackEvents:
@@ -142,6 +172,12 @@ function mergeNextTurnDebuffs(
     silenceBlockers:
       Boolean(mods.opponentNextSilenceBlockers) ||
       Boolean(existing.silenceBlockers),
+    silenceCenterBlocker:
+      Boolean(mods.opponentNextSilenceCenterBlocker) ||
+      Boolean(existing.silenceCenterBlocker),
+    silenceHandReceive:
+      Boolean(mods.opponentNextSilenceHandReceive) ||
+      Boolean(existing.silenceHandReceive),
     nullifyStuffed:
       Boolean(mods.opponentNextNullifyStuffed) ||
       Boolean(existing.nullifyStuffed),
@@ -151,6 +187,15 @@ function mergeNextTurnDebuffs(
     offenseProtected:
       Boolean(mods.opponentNextOffenseProtected) ||
       Boolean(existing.offenseProtected),
+    blockOutMaxOrigBlock:
+      mods.opponentNextBlockOutMaxOrigBlock ??
+      existing.blockOutMaxOrigBlock ??
+      null,
+    drawOnHighBlocker:
+      Boolean(mods.opponentNextDrawOnHighBlocker) ||
+      Boolean(existing.drawOnHighBlocker),
+    onLostRecycle:
+      mods.opponentNextOnLostRecycle ?? existing.onLostRecycle ?? null,
     millOnNonDrawAdd: Math.max(
       existing.millOnNonDrawAdd,
       mods.opponentNextMillOnNonDrawAdd
@@ -559,8 +604,12 @@ export function computeLivePowers(state: GameState): LivePowerSnapshot {
   const isReceiveLi =
     receiveTop !== null &&
     (receiveTop.card.position ?? '').toLowerCase().includes('li');
+  const isHighOrigReceive =
+    receiveTop !== null && (receiveTop.card.stats.receive ?? 0) >= 5;
   const rawRcvPen =
-    debuff.receivePenalty + (isReceiveLi ? (debuff.liberoReceivePenalty ?? 0) : 0);
+    debuff.receivePenalty +
+    (isReceiveLi ? (debuff.liberoReceivePenalty ?? 0) : 0) +
+    (isHighOrigReceive ? (debuff.highRcvPenalty ?? 0) : 0);
   const effectiveRcvPen = protect ? 0 : rawRcvPen;
   const receiveDelta = protect
     ? Math.max(0, state.modifiers.receiveBuff)
@@ -615,6 +664,10 @@ export function computeLivePowers(state: GameState): LivePowerSnapshot {
   const hasCenterBlockerActive = state.volley.activeBlockSlots.includes(0);
   const centerPen =
     hasCenterBlockerActive && !protect ? (debuff.centerBlockerPenalty ?? 0) : 0;
+  const allBlockerPen =
+    !protect && (debuff.blockPenalty ?? 0) > 0
+      ? (debuff.blockPenalty ?? 0) * activeBlockCards.length
+      : 0;
 
   const baseBlockSum = activeBlockCards.reduce(
     (sum, inst) =>
@@ -628,7 +681,7 @@ export function computeLivePowers(state: GameState): LivePowerSnapshot {
     activeBlockCards.length > 0
       ? state.modifiers.statOverrides.block !== undefined
         ? state.modifiers.statOverrides.block
-        : baseBlockSum + blockDelta - centerPen
+        : baseBlockSum + blockDelta - centerPen - allBlockerPen
       : 0;
 
   let totalOffensePower = 0;
@@ -748,7 +801,9 @@ export function getCardPlayability(
 
   const handPhases = getHandSkillPhases(card);
   const canUseHandSkillNow =
-    (state.phase === 'RECEIVE' && handPhases.includes('RECEIVE')) ||
+    (state.phase === 'RECEIVE' &&
+      handPhases.includes('RECEIVE') &&
+      !state.pendingDebuffs[playerId].silenceHandReceive) ||
     (state.phase === 'ATTACK' && handPhases.includes('ATTACK')) ||
     (state.phase === 'BLOCK' &&
       state.incomingSource === 'ATTACK' &&
@@ -793,6 +848,33 @@ export function getCardPlayability(
         reason: state.playedCharacterThisPhase
           ? 'Recebedor já posicionado nesta fase'
           : 'Sem atributo de Recepção (RCV)',
+      };
+    }
+    if (
+      state.pendingDebuffs[playerId].maxOrigReceiveAllowed !== undefined &&
+      state.pendingDebuffs[playerId].maxOrigReceiveAllowed !== null &&
+      card.stats.receive > state.pendingDebuffs[playerId].maxOrigReceiveAllowed!
+    ) {
+      if (canUseHandSkillNow) {
+        return {
+          playable: true,
+          hint: 'event',
+          reason: `Habilidade [Receive Phase][Hand] disponível`,
+        };
+      }
+      return {
+        playable: false,
+        reason: `Efeito adversário impede Recebedor com RCV original > ${state.pendingDebuffs[playerId].maxOrigReceiveAllowed}`,
+      };
+    }
+    if (
+      (state.modifiers.banReceiveCharNames ?? []).some(
+        (n) => n.toLowerCase() === card.name.toLowerCase()
+      )
+    ) {
+      return {
+        playable: false,
+        reason: `Efeito ativo impede "${card.name}" na Área de Recepção neste turno`,
       };
     }
     const debuffRcv = state.pendingDebuffs[playerId].receivePenalty;
@@ -1077,7 +1159,9 @@ export function playCardFromHand(
   // Handle [Receive Phase][Hand] / [Draw Phase][Hand] / [Attack Phase][Hand] / [Block Phase][Hand] character abilities!
   const handPhases = getHandSkillPhases(instance.card);
   const handSkillApplies =
-    (state.phase === 'RECEIVE' && handPhases.includes('RECEIVE')) ||
+    (state.phase === 'RECEIVE' &&
+      handPhases.includes('RECEIVE') &&
+      !state.pendingDebuffs[playerId].silenceHandReceive) ||
     (state.phase === 'ATTACK' && handPhases.includes('ATTACK')) ||
     (state.phase === 'BLOCK' &&
       state.incomingSource === 'ATTACK' &&
@@ -1334,6 +1418,17 @@ export function playCardFromHand(
       };
     }
   }
+  if (
+    trigger === 'ON_TOSS' &&
+    (nextModsAfterPlace.tossCharEnterBonus ?? 0) > 0
+  ) {
+    nextModsAfterPlace = {
+      ...nextModsAfterPlace,
+      tossBuff:
+        nextModsAfterPlace.tossBuff +
+        (nextModsAfterPlace.tossCharEnterBonus ?? 0),
+    };
+  }
   if (trigger === 'ON_ATTACK' && nextModsAfterPlace.namedAttackBuffs) {
     const namedBonus = nextModsAfterPlace.namedAttackBuffs[instance.card.name] ?? 0;
     if (namedBonus !== 0) {
@@ -1355,7 +1450,94 @@ export function playCardFromHand(
 
   const isSideBlocker = sourceZone === 'block1' || sourceZone === 'block2';
   let afterEffects = stateAfterPlacement;
-  if (trigger === 'ON_BLOCK' && state.pendingDebuffs[playerId].silenceBlockers) {
+
+  // HV-P04-046 [Block Out (N)]: entering a Blocker with original Block Point <= N causes immediate Lost!
+  if (
+    trigger === 'ON_BLOCK' &&
+    state.pendingDebuffs[playerId].blockOutMaxOrigBlock !== undefined &&
+    state.pendingDebuffs[playerId].blockOutMaxOrigBlock !== null &&
+    (instance.card.stats.block ?? 99) <=
+      state.pendingDebuffs[playerId].blockOutMaxOrigBlock!
+  ) {
+    return concedePoint(
+      stateAfterPlacement,
+      playerId,
+      `sofreu [Block Out (${state.pendingDebuffs[playerId].blockOutMaxOrigBlock})] ao bloquear com ${instance.card.name} (BLK ${instance.card.stats.block})`,
+      rng
+    );
+  }
+
+  // HV-P04-048 Shunki Kawatabi: opponent draws 1 whenever a Blocker with original BLK >= 3 enters
+  if (
+    trigger === 'ON_BLOCK' &&
+    state.pendingDebuffs[playerId].drawOnHighBlocker &&
+    (instance.card.stats.block ?? 0) >= 3
+  ) {
+    const oppId = getOpponent(playerId);
+    const oppDraw = drawFromDeck(afterEffects.players[oppId], 1, rng);
+    afterEffects = {
+      ...afterEffects,
+      players: { ...afterEffects.players, [oppId]: oppDraw.player },
+      logs: appendLog(
+        afterEffects.logs,
+        createLog(
+          afterEffects.setNumber,
+          afterEffects.phase,
+          oppId,
+          `[Efeito] Shunki Kawatabi: ${oppDraw.player.name} comprou ${oppDraw.drawn.length} carta ao ver Bloqueador com BLK original ≥ 3.`
+        )
+      ),
+    };
+  }
+
+  // HV-P04-021 Hajime Iwaizumi & HV-P04-048 Shunki Kawatabi: triggered when entered on top of in Attack Area
+  if (trigger === 'ON_ATTACK' && previousInZone) {
+    const prevBase = previousInZone.card.baseId ?? previousInZone.card.cardNo;
+    const enteredSchool = `${instance.card.school ?? ''} ${instance.card.affiliation ?? ''}`.toLowerCase();
+    if (prevBase === 'HV-P04-021' && enteredSchool.includes('aoba johsai')) {
+      afterEffects = {
+        ...afterEffects,
+        modifiers: { ...afterEffects.modifiers, preventParamReduction: true },
+        logs: appendLog(
+          afterEffects.logs,
+          createLog(
+            afterEffects.setNumber,
+            afterEffects.phase,
+            playerId,
+            `[Efeito] Hajime Iwaizumi (HV-P04-021): parâmetros de ${instance.card.name} protegidos contra redução!`
+          )
+        ),
+      };
+    } else if (
+      prevBase === 'HV-P04-048' &&
+      enteredSchool.includes('wakutani') &&
+      instance.card.name !== 'Shunki Kawatabi'
+    ) {
+      afterEffects = {
+        ...afterEffects,
+        modifiers: {
+          ...afterEffects.modifiers,
+          opponentNextDrawOnHighBlocker: true,
+        },
+        logs: appendLog(
+          afterEffects.logs,
+          createLog(
+            afterEffects.setNumber,
+            afterEffects.phase,
+            playerId,
+            `[Efeito] Shunki Kawatabi (HV-P04-048): no próximo turno adversário, você comprará 1 carta sempre que entrar Bloqueador com BLK original ≥ 3.`
+          )
+        ),
+      };
+    }
+  }
+
+  if (
+    trigger === 'ON_BLOCK' &&
+    (state.pendingDebuffs[playerId].silenceBlockers ||
+      (sourceZone === 'block0' &&
+        state.pendingDebuffs[playerId].silenceCenterBlocker))
+  ) {
     afterEffects = {
       ...afterEffects,
       logs: appendLog(
@@ -1370,7 +1552,7 @@ export function playCardFromHand(
     };
   } else {
     afterEffects = enqueueTriggerEffects(
-      stateAfterPlacement,
+      afterEffects,
       playerId,
       instance.card,
       trigger,
@@ -1381,6 +1563,10 @@ export function playCardFromHand(
         isSideBlocker,
         enteredOnSchool:
           previousInZone?.card.school ?? previousInZone?.card.affiliation ?? undefined,
+        enteredOnName: previousInZone
+          ? getEffectiveCardName(previousInZone)
+          : undefined,
+        enteredOnPosition: previousInZone?.card.position ?? undefined,
       }
     );
   }
@@ -1449,6 +1635,50 @@ export function playCardFromHand(
         rng
       );
     }
+
+    // HV-P04 reactive court triggers on ATTACK enter:
+    const tossTopAtk = topCard(afterEffects.players[playerId].court.toss);
+    if (tossTopAtk) {
+      const tossBase = tossTopAtk.card.baseId ?? tossTopAtk.card.cardNo;
+      const enteredName = getEffectiveCardName(instance);
+      const enteredSchool = `${instance.card.school ?? ''} ${instance.card.affiliation ?? ''}`.toLowerCase();
+      const enteredPos = (instance.card.position ?? '').toLowerCase();
+      if (
+        (tossBase === 'HV-P04-002' && enteredName === 'Shoyo Hinata') ||
+        (tossBase === 'HV-P04-011' &&
+          enteredSchool.includes('karasuno') &&
+          !enteredPos.includes('li') &&
+          afterEffects.players[playerId].eventArea.length <= 5) ||
+        (tossBase === 'HV-P04-016' && instance.card.stats.attack === 3) ||
+        (tossBase === 'HV-P04-028' && enteredName === 'Kentaro Kyotani') ||
+        (tossBase === 'HV-P04-034' && enteredName === 'Yudai Hyakuzawa') ||
+        (tossBase === 'HV-P04-056' && enteredName === 'Tetsuro Kuroo')
+      ) {
+        afterEffects = enqueueTriggerEffects(
+          afterEffects,
+          playerId,
+          tossTopAtk.card,
+          'ON_ATTACK',
+          'toss',
+          rng
+        );
+      }
+    }
+    const blk0TopAtk = topCard(afterEffects.players[playerId].court.block[0]);
+    if (
+      blk0TopAtk &&
+      (blk0TopAtk.card.baseId ?? blk0TopAtk.card.cardNo) === 'HV-P04-022' &&
+      instance.card.stats.attack === 3
+    ) {
+      afterEffects = enqueueTriggerEffects(
+        afterEffects,
+        playerId,
+        blk0TopAtk.card,
+        'ON_ATTACK',
+        'block0',
+        rng
+      );
+    }
   }
 
   // Reactive court triggers on BLOCK enter: Lev Haiba (HV-D02-004-EN) & Rintaro Suna (HV-P03-044)
@@ -1505,6 +1735,46 @@ export function playCardFromHand(
         rng
       );
     }
+
+    // HV-P04 reactive court triggers on BLOCK enter: Komaki (HV-P04-034) & Nurukawa (HV-P04-038)
+    if (getEffectiveCardName(instance) === 'Yudai Hyakuzawa') {
+      const tossTopBlk = topCard(afterEffects.players[playerId].court.toss);
+      if (
+        tossTopBlk &&
+        (tossTopBlk.card.baseId ?? tossTopBlk.card.cardNo) === 'HV-P04-034'
+      ) {
+        afterEffects = enqueueTriggerEffects(
+          afterEffects,
+          playerId,
+          tossTopBlk.card,
+          'ON_BLOCK',
+          'toss',
+          rng
+        );
+      }
+      const rcvTopBlk = topCard(afterEffects.players[playerId].court.receive);
+      const nurukawaAlreadyBlocking = afterEffects.volley.activeBlockSlots.some(
+        (idx) =>
+          topCard(afterEffects.players[playerId].court.block[idx])?.card.name ===
+          'Yoshiaki Nurukawa'
+      );
+      if (
+        rcvTopBlk &&
+        (rcvTopBlk.card.baseId ?? rcvTopBlk.card.cardNo) === 'HV-P04-038' &&
+        !nurukawaAlreadyBlocking &&
+        afterEffects.volley.activeBlockSlots.length < maxBlk &&
+        afterEffects.volley.activeBlockSlots.length < 3
+      ) {
+        afterEffects = enqueueTriggerEffects(
+          afterEffects,
+          playerId,
+          rcvTopBlk.card,
+          'ON_BLOCK',
+          'receive',
+          rng
+        );
+      }
+    }
   }
 
   return afterEffects;
@@ -1552,15 +1822,20 @@ export function chooseDefenseMode(
     };
   }
 
-  // mode === 'RECEIVE' -> Draw 1 card (Draw Phase) then enter RECEIVE
-  const drawnRes = drawFromDeck(activePlayer, TURN_DRAW_COUNT, rng);
+  // mode === 'RECEIVE' -> Draw 1 card (Draw Phase, unless skipDrawPhase debuff active) then enter RECEIVE
+  const skipDraw = Boolean(state.pendingDebuffs[activeId].skipDrawPhase);
+  const drawnRes = skipDraw
+    ? { player: activePlayer, drawn: [] as CardInstance[] }
+    : drawFromDeck(activePlayer, TURN_DRAW_COUNT, rng);
   const logs = appendLog(
     state.logs,
     createLog(
       state.setNumber,
       'RECEIVE',
       activeId,
-      `${activePlayer.name} escolheu RECEBER, comprou ${drawnRes.drawn.length} carta na Draw Phase e entra em RECEPÇÃO (precisa ≥ ${state.incomingOffense}).`
+      skipDraw
+        ? `${activePlayer.name} escolheu RECEBER (Draw Phase bloqueada por efeito adversário) e entra em RECEPÇÃO (precisa ≥ ${state.incomingOffense}).`
+        : `${activePlayer.name} escolheu RECEBER, comprou ${drawnRes.drawn.length} carta na Draw Phase e entra em RECEPÇÃO (precisa ≥ ${state.incomingOffense}).`
     )
   );
   return {
@@ -1592,7 +1867,6 @@ export function advancePhase(
   if (state.phase === 'SERVE') {
     if (!powers.canConfirmPhase) return state;
 
-    const oppDraw = drawFromDeck(oppPlayer, TURN_DRAW_COUNT, rng);
     const clearedSelf: PlayerState = {
       ...activePlayer,
       court: clearAliasesOnCourt(activePlayer.court),
@@ -1602,13 +1876,19 @@ export function advancePhase(
       [activeId]: emptyPendingDebuffs(),
       [oppId]: mergeNextTurnDebuffs(state.pendingDebuffs[oppId], state.modifiers),
     };
+    const oppSkipDraw = Boolean(nextPendingDebuffs[oppId].skipDrawPhase);
+    const oppDraw = oppSkipDraw
+      ? { player: oppPlayer, drawn: [] as CardInstance[] }
+      : drawFromDeck(oppPlayer, TURN_DRAW_COUNT, rng);
     const logs = appendLog(
       state.logs,
       createLog(
         state.setNumber,
         'SERVE',
         activeId,
-        `${activePlayer.name} sacou com Poder ${powers.servePower}! ${oppPlayer.name} comprou ${oppDraw.drawn.length} carta na Draw Phase e entra em RECEPÇÃO (precisa ≥ ${powers.servePower}).`
+        oppSkipDraw
+          ? `${activePlayer.name} sacou com Poder ${powers.servePower}! ${oppPlayer.name} não pôde comprar na Draw Phase e entra em RECEPÇÃO (precisa ≥ ${powers.servePower}).`
+          : `${activePlayer.name} sacou com Poder ${powers.servePower}! ${oppPlayer.name} comprou ${oppDraw.drawn.length} carta na Draw Phase e entra em RECEPÇÃO (precisa ≥ ${powers.servePower}).`
       )
     );
 
@@ -1653,11 +1933,15 @@ export function advancePhase(
         silencedCharacterNames: state.modifiers.silencedCharacterNames,
         oncePerTurnUsed: state.modifiers.oncePerTurnUsed,
         preventParamReduction: state.modifiers.preventParamReduction,
+        tossCharEnterBonus: state.modifiers.tossCharEnterBonus,
+        banReceiveCharNames: state.modifiers.banReceiveCharNames,
         backAttackBonus: state.modifiers.backAttackBonus,
         namedAttackBuffs: state.modifiers.namedAttackBuffs,
         opponentNextAttackPenalty: state.modifiers.opponentNextAttackPenalty,
         opponentNextTossPenalty: state.modifiers.opponentNextTossPenalty,
         opponentNextReceivePenalty: state.modifiers.opponentNextReceivePenalty,
+        opponentNextBlockPenalty: state.modifiers.opponentNextBlockPenalty,
+        opponentNextHighRcvPenalty: state.modifiers.opponentNextHighRcvPenalty,
         opponentNextCenterBlockerPenalty:
           state.modifiers.opponentNextCenterBlockerPenalty,
         opponentNextSetterTossOverride:
@@ -1669,16 +1953,28 @@ export function advancePhase(
         opponentNextMaxBlockers: state.modifiers.opponentNextMaxBlockers,
         opponentNextCannotBlock: state.modifiers.opponentNextCannotBlock,
         opponentNextMinBlockRequired: state.modifiers.opponentNextMinBlockRequired,
+        opponentNextMaxOrigReceiveAllowed:
+          state.modifiers.opponentNextMaxOrigReceiveAllowed,
+        opponentNextSkipDrawPhase: state.modifiers.opponentNextSkipDrawPhase,
         opponentNextSilenceReceiveAndSet:
           state.modifiers.opponentNextSilenceReceiveAndSet,
         opponentNextSilenceAttackEvents:
           state.modifiers.opponentNextSilenceAttackEvents,
         opponentNextSilenceBlockers: state.modifiers.opponentNextSilenceBlockers,
+        opponentNextSilenceCenterBlocker:
+          state.modifiers.opponentNextSilenceCenterBlocker,
+        opponentNextSilenceHandReceive:
+          state.modifiers.opponentNextSilenceHandReceive,
         opponentNextNullifyStuffed: state.modifiers.opponentNextNullifyStuffed,
         opponentNextNullifyDeflection:
           state.modifiers.opponentNextNullifyDeflection,
         opponentNextOffenseProtected:
           state.modifiers.opponentNextOffenseProtected,
+        opponentNextBlockOutMaxOrigBlock:
+          state.modifiers.opponentNextBlockOutMaxOrigBlock,
+        opponentNextDrawOnHighBlocker:
+          state.modifiers.opponentNextDrawOnHighBlocker,
+        opponentNextOnLostRecycle: state.modifiers.opponentNextOnLostRecycle,
         opponentNextMillOnNonDrawAdd: state.modifiers.opponentNextMillOnNonDrawAdd,
       },
       logs,
@@ -1732,16 +2028,30 @@ export function advancePhase(
         namedAttackBuffs: state.modifiers.namedAttackBuffs,
         opponentNextCannotBlock: state.modifiers.opponentNextCannotBlock,
         opponentNextMinBlockRequired: state.modifiers.opponentNextMinBlockRequired,
+        opponentNextMaxOrigReceiveAllowed:
+          state.modifiers.opponentNextMaxOrigReceiveAllowed,
+        opponentNextSkipDrawPhase: state.modifiers.opponentNextSkipDrawPhase,
+        opponentNextBlockPenalty: state.modifiers.opponentNextBlockPenalty,
+        opponentNextHighRcvPenalty: state.modifiers.opponentNextHighRcvPenalty,
         opponentNextSilenceReceiveAndSet:
           state.modifiers.opponentNextSilenceReceiveAndSet,
         opponentNextCenterBlockerPenalty:
           state.modifiers.opponentNextCenterBlockerPenalty,
+        opponentNextSilenceCenterBlocker:
+          state.modifiers.opponentNextSilenceCenterBlocker,
+        opponentNextSilenceHandReceive:
+          state.modifiers.opponentNextSilenceHandReceive,
         opponentNextNullifyStuffed: state.modifiers.opponentNextNullifyStuffed,
         opponentNextNullifyDeflection:
           state.modifiers.opponentNextNullifyDeflection,
         opponentNextSilenceBlockers: state.modifiers.opponentNextSilenceBlockers,
         opponentNextOffenseProtected:
           state.modifiers.opponentNextOffenseProtected,
+        opponentNextBlockOutMaxOrigBlock:
+          state.modifiers.opponentNextBlockOutMaxOrigBlock,
+        opponentNextDrawOnHighBlocker:
+          state.modifiers.opponentNextDrawOnHighBlocker,
+        opponentNextOnLostRecycle: state.modifiers.opponentNextOnLostRecycle,
         opponentNextMillOnNonDrawAdd: state.modifiers.opponentNextMillOnNonDrawAdd,
       },
       pendingDebuffs: nextPendingDebuffs,
@@ -1904,7 +2214,44 @@ export function concedePoint(
 
   const winnerId = getOpponent(loserId);
   const loser = state.players[loserId];
-  const winner = state.players[winnerId];
+  let winner = state.players[winnerId];
+
+  // HV-P04-082 "...Now We're at the Starting Line...!!": when opponent declares Lost next turn, recycle Kageyama->Toss Guts & Hinata->Hand
+  const lostRecycle = state.pendingDebuffs[loserId].onLostRecycle;
+  if (lostRecycle) {
+    let nextWinnerDrop = [...winner.dropArea];
+    let nextWinnerCourt = { ...winner.court };
+    let nextWinnerHand = [...winner.hand];
+    const gutsIdx = nextWinnerDrop.findIndex(
+      (c) => c.card.name.toLowerCase() === lostRecycle.gutsName.toLowerCase()
+    );
+    if (gutsIdx >= 0) {
+      const [gCard] = nextWinnerDrop.splice(gutsIdx, 1);
+      const zStack = getZoneStack(nextWinnerCourt, lostRecycle.gutsZone);
+      const nextStack =
+        zStack.length > 0
+          ? [...zStack.slice(0, -1), gCard, zStack[zStack.length - 1]]
+          : [gCard];
+      nextWinnerCourt = setZoneStack(
+        nextWinnerCourt,
+        lostRecycle.gutsZone,
+        nextStack
+      );
+    }
+    const handIdx = nextWinnerDrop.findIndex(
+      (c) => c.card.name.toLowerCase() === lostRecycle.handName.toLowerCase()
+    );
+    if (handIdx >= 0) {
+      const [hCard] = nextWinnerDrop.splice(handIdx, 1);
+      nextWinnerHand = [...nextWinnerHand, hCard];
+    }
+    winner = {
+      ...winner,
+      dropArea: nextWinnerDrop,
+      court: nextWinnerCourt,
+      hand: nextWinnerHand,
+    };
+  }
 
   const newWinnerSets = winner.setsWon + 1;
 

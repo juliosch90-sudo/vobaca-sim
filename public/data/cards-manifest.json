@@ -1,7 +1,7 @@
 {
-  "version": "2026.12.20.506",
-  "updatedAt": "2026-12-20T00:51:17.631Z",
-  "totalCards": 506,
+  "version": "2026.12.20.654",
+  "updatedAt": "2026-12-20T01:03:50.695Z",
+  "totalCards": 654,
   "collections": [
     {
       "id": "en",
@@ -32,8 +32,8 @@
       "label": "HV-P04 Talent and Sense (JP)",
       "file": "cards-p04.json",
       "language": "jp",
-      "count": 0,
-      "uniqueBaseCount": 0
+      "count": 148,
+      "uniqueBaseCount": 101
     },
     {
       "id": "pr-jp",

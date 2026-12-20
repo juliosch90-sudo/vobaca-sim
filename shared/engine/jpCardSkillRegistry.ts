@@ -4,6 +4,7 @@ import type {
   ParsedSkillResult,
   PowerStatKey,
 } from '../types/effects.js';
+import { lookupJpP04CardSkill } from './jpP04SkillRegistry.js';
 
 function paramOptions(card: Card, amount: number): ChoiceOptionDef[] {
   const stats: { key: PowerStatKey; label: string }[] = [
@@ -1896,6 +1897,6 @@ export function parseJpRegisteredCardSkill(
       };
 
     default:
-      return null;
+      return lookupJpP04CardSkill(lookupKey, card);
   }
 }

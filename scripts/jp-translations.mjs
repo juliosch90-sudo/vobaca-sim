@@ -299,7 +299,16 @@ export function translateAnnotation(noteJa) {
         return '[Setter Dump (N)]: Your Offense Point becomes N, and your opponent cannot Block this Attack.';
       }
       if (line.includes('バックアタック(N)')) {
-        return '[Back Attack (N)]: Your Attack Offense Point becomes N (or adds N to Offense Point per official rule).';
+        return '[Back Attack (N)]: Put this card into your Attack Area and set its Attack Point to N.';
+      }
+      if (line.includes('Aパス(N)')) {
+        return '[A-Pass (N)]: During this turn, whenever your Set character enters, it gets +N Set Point.';
+      }
+      if (line.includes('同時多発位置差攻撃')) {
+        return '[Synchronized Attack <Affiliation> (N)]: If all of your characters have <Affiliation>, you may pay up to N total <Affiliation> Guts other than "Koshi Sugawara" from your court. One of your Attack characters gets +X Attack Point (X = distinct card names paid).';
+      }
+      if (line.includes('ブロックアウト(N)')) {
+        return "[Block Out (N)]: During your opponent's next turn, when an opponent's Block character with an original Block Point of N or less enters, your opponent declares Lost.";
       }
       if (line.includes('ターン1')) {
         return '[Once per Turn]: You can use this skill only once per turn.';
@@ -470,4 +479,164 @@ export const SKILL_EN_BY_BASE_ID = {
     "[Serve] [Block]\nIf all of your characters are Date Tech, draw 1 card and choose 1 of the following:\n▶ One of your characters gets +1 Block Point.\n▶ If it is the Serve Phase, during your opponent's next turn, whenever an S Set character enters from your opponent's hand, it gets -1 Set Point.",
   'HV-P03-099':
     '[Attack]\nDraw 1 card, and one of your Shiratorizawa Attack characters gets +1 Attack Point. If that character is "Wakatoshi Ushijima", put all Character cards from your opponent\'s Event Area into their Drop Area; if 2 or more were dropped, it gets an additional +1 Attack Point.',
+
+  // =========================================================================
+  // LOTE 3 — HV-P04 (Booster Pack Vol.4 Talent and Sense — 78 unique skills)
+  // =========================================================================
+  'HV-P04-001':
+    "[Enter] [Attack Area]\nIf all of your characters are Karasuno, you may discard 2 Karasuno cards from your hand to use this skill. If this character entered by a \"Tobio Kageyama\" skill, this character gets +3 Attack Point, and during your opponent's next turn, whenever your opponent's Center Blocker enters, it gets -3 Block Point.",
+  'HV-P04-002':
+    'When "Shoyo Hinata" enters your Attack Area from your hand, if this character is your Set character, you may pay 2 Guts each from your Set Area and Attack Area to use this skill. Draw 1 card, put up to 1 "Shoyo Hinata" from your Drop Area into your Attack Area, and that character gets +2 Attack Point.',
+  'HV-P04-004':
+    "[Enter] [Serve Area]\nDuring your opponent's next turn, whenever an Li Receive character enters from your opponent's hand, it gets -1 Receive Point.",
+  'HV-P04-005':
+    '[Enter] [Set Area]\nIf this character entered on top of a Karasuno S character, you may pay 2 Guts to use this skill. This character gets +3 Set Point.',
+  'HV-P04-006':
+    "[Enter] [Attack Area]\nIf your opponent has a 2nd Year character on their court, you may pay 2 Guts to use this skill. This character gets +3 Attack Point.",
+  'HV-P04-007':
+    '[Enter] [Receive Area]\nYou may pay 3 Guts to use this skill. If all cards paid are Karasuno with different card names, this character gets +Receive Point equal to the total Block Point of all cards paid.',
+  'HV-P04-009':
+    '[Enter] [Receive Area]\nYou may discard 2 Karasuno cards from your hand to use this skill. Draw 1 card and this character gets +2 Receive Point. Furthermore, if you have 8 or more Karasuno Character cards with different card names in your Drop Area, this character gets an additional +1 Receive Point and [A-Pass (1)].',
+  'HV-P04-011':
+    'When a non-Li Karasuno Attack character enters from your hand, if you have 5 or fewer cards in your Event Area and this character is your Set character, [Synchronized Attack <Karasuno> (3)].',
+  'HV-P04-013':
+    "[Enter] [Attack Area]\nYou may discard 1 Karasuno card from your hand to use this skill. This character gets +2 Attack Point, and if you have 8 or more Karasuno Character cards with different card names in your Drop Area, during your opponent's next turn, nullify the skills of your opponent's Center Blocker.",
+  'HV-P04-014':
+    '[Enter] [Receive Area]\nYou may discard 1 Karasuno card from your hand to use this skill. Put up to 1 "Daichi Sawamura" from your Receive Area Guts into your Receive Area, and that character gets +1 Receive Point.',
+  'HV-P04-016':
+    'When an Attack character with an original Attack Point of 3 enters from your hand, if this character is your Set character, you may pay 2 Guts to use this skill. If all of your characters are Aoba Johsai, put up to 1 "Hajime Iwaizumi" from your Guts into your Attack Area and set its Attack Point to 4.',
+  'HV-P04-018':
+    '[Enter] [Serve Area]\nYou may pay 2 Guts to use this skill. This character gets +1 Serve Point, and if your opponent has 4 or more cards in hand, your opponent discards 1 card from their hand.',
+  'HV-P04-020':
+    "[Enter] [Attack Area]\nYou may pay 3 Guts to use this skill. This character gets +4 Attack Point, and if this character's Attack Point is 8 or more, during your opponent's next turn, your opponent can only put up to 1 Block character onto the court and nullify your opponent's [Receive Phase] [Hand] skills.",
+  'HV-P04-021':
+    'When an Aoba Johsai character enters on top of this Attack character, that character\'s parameters cannot be reduced.',
+  'HV-P04-022':
+    'When an Attack character with an original Attack Point of 3 enters from your hand, if this character is your Block character, you may discard 1 Aoba Johsai card from your hand to use this skill. Put this character into your Attack Area and it gets +3 Attack Point.',
+  'HV-P04-023':
+    '[Enter] [Block Area]\nYou may put 1 Aoba Johsai Event card from your hand into your Event Area to use this skill. Draw 1 card and this character gets +3 Block Point.',
+  'HV-P04-025':
+    '[Enter] [Receive Area]\nIf all of your characters are Aoba Johsai, you may pay 3 Guts to use this skill. This character gets +3 Receive Point and [A-Pass (1)].',
+  'HV-P04-028':
+    'When "Kentaro Kyotani" enters your Attack Area, if this character is your Set character, you may pay 2 Guts to use this skill. Draw 1 card and this character gets +2 Set Point.',
+  'HV-P04-030':
+    '[Enter] [Attack Area]\nIf your Set character is "Shigeru Yahaba", you may discard 1 Aoba Johsai card from your hand and pay 2 Guts to use this skill. This character gets +4 Attack Point.',
+  'HV-P04-031':
+    "[Draw Phase] [Hand]\n[Once per Turn] [Discard this card from your hand]: If your opponent has a total of 5 or more cards playable with [Block], [Draw], or [Receive] in their Event Area, add up to 1 Aoba Johsai card from your Event Area to your hand.",
+  'HV-P04-032':
+    '[Enter] [Attack Area]\nIf all of your characters are Kakugawa, you may pay a total of 3 Guts from your Block Area and Attack Area to use this skill. This character gets +5 Attack Point, and if all cards paid are "Yudai Hyakuzawa" with no ability, it gets an additional +2 Attack Point.',
+  'HV-P04-034':
+    'When "Yudai Hyakuzawa" enters your Block Area or Attack Area, if all of your characters are Kakugawa and this character is your Set character, you may pay 2 Guts to use this skill. One parameter of that character gets +2.',
+  'HV-P04-037':
+    '[Enter] [Block Area]\nYou may discard 1 Kakugawa card from your hand to use this skill. Add up to 1 "Yudai Hyakuzawa" from your Drop Area to your hand and [Deflection (2)]. During this turn, you cannot put "Yudai Hyakuzawa" into your Receive Area.',
+  'HV-P04-038':
+    'When "Yudai Hyakuzawa" enters your Block Area, if this character is your Receive character, you may pay 2 Guts to use this skill. Put this character into your Block Area as a Side Blocker, and one of your "Yudai Hyakuzawa" characters gets +2 Block Point.',
+  'HV-P04-039':
+    '[Enter] [Attack Area]\nYou may put up to 3 cards from the top of your deck into your Drop Area to use this skill. If 1 or more of them are Event cards, this character gets +2 Attack Point; if 2 or more, an additional +2; if 3 or more, an additional +4.',
+  'HV-P04-041':
+    "[Enter] [Block Area]\nYou may use this skill if your opponent's Offense Point is 4 or more. [Deflection (2)].",
+  'HV-P04-043':
+    '[Enter] [Attack Area]\nYou may put up to 3 cards from the top of your deck into your Drop Area to use this skill. If 1 of them is an Event card, [Feint (4)]; if 2 or more are Event cards, [Feint (7)].',
+  'HV-P04-044':
+    '[Enter] [Receive Area]\nYou may pay 2 Guts each from your Receive Area, Set Area, and Attack Area to use this skill. This character gets +2 Receive Point, and add up to 1 Johzenji Event card from your Event Area or Drop Area to your hand. If you added a card, discard 1 card from your hand.',
+  'HV-P04-045':
+    '[Enter] [Receive Area]\nYou may put up to 3 cards from the top of your deck into your Drop Area to use this skill. If 1 or more of them are Event cards, this character gets +2 Receive Point; if 2 or more, draw 1 card.',
+  'HV-P04-046':
+    '[Enter] [Attack Area]\nYou may pay 3 Guts to use this skill. This character gets +1 Attack Point and [Block Out (2)]. Furthermore, if all of your characters are Wakutani Minami, draw 1 card and add up to 1 "To the Former \\"Little Giant\\"" from your Event Area to your hand.',
+  'HV-P04-048':
+    "When a Wakutani Minami character other than \"Shunki Kawatabi\" enters on top of this Attack character, during your opponent's next turn, whenever your opponent's Block character with an original Block Point of 3 or more enters, you draw 1 card.",
+  'HV-P04-049':
+    '[Enter] [Receive Area]\nYou may pay 3 Guts to use this skill. This character gets +2 Receive Point.',
+  'HV-P04-050':
+    '[Enter] [Set Area]\nYou may pay 3 Guts to use this skill. This character gets +1 Set Point, and add up to 1 Wakutani Minami Character card from your Drop Area to your hand.',
+  'HV-P04-051':
+    "[Enter] [Block Area]\nIf your opponent's Offense Point is 4 or more, you may put the top card of your deck into your Drop Area to use this skill. If that card is Wakutani Minami, [Deflection (3)].",
+  'HV-P04-053':
+    '[Enter] [Attack Area]\nYou may pay 2 Guts to use this skill. If your Receive character is "Morisuke Yaku" and your Set character is "Nobuyuki Kai", this character gets +3 Attack Point.',
+  'HV-P04-054':
+    "[Enter] [Receive Area]\nIf your opponent's Serve or Attack Offense Point is 3 or less, [A-Pass (1)].",
+  'HV-P04-055':
+    '[Enter] [Receive Area]\nYou may pay 2 Guts to use this skill. This character gets +1 Receive Point, look at the top 3 cards of your deck, reveal up to 1 "Tetsuro Kuroo" or "Nobuyuki Kai" among them and add it to your hand, and put the rest on the bottom of your deck in any order.',
+  'HV-P04-056':
+    'When "Tetsuro Kuroo" enters your Attack Area, if this character is your Set character, you may pay 2 Guts to use this skill. Draw 2 cards, put 1 card from your hand on the bottom of your deck, and this character gets +1 Set Point.',
+  'HV-P04-057':
+    '[Enter] [Block Area]\nIf this character entered by a "Kaname Moniwa" skill, you may pay 3 Guts to use this skill. If all cards paid are Date Tech and you have "Kaname Moniwa" and "Takehito Sasaya" in your Block Area, when your Block succeeds this turn, [Stuffed (8)].',
+  'HV-P04-058':
+    '[Enter] [Block Area]\nIf you have no Side Blockers in your Block Area, you may discard 2 Date Tech cards from your hand to use this skill. Put up to 1 "Yasushi Kamasaki" and up to 1 "Takehito Sasaya" from your Drop Area into your Block Area as Side Blockers.',
+  'HV-P04-060':
+    '[Enter] [Attack Area]\nYou may discard 1 Shiratorizawa card from your hand and pay 2 Guts to use this skill. This character gets +2 Attack Point, and if your Receive character is "Reon Ohira" and your Set character is "Satori Tendo", it gets an additional +2 Attack Point.',
+  'HV-P04-061':
+    '[Enter] [Set Area]\nYou may discard 1 Shiratorizawa card from your hand and pay 2 Guts to use this skill. Add up to 1 Shiratorizawa 3rd Year card from your Drop Area to your hand and this character gets +1 Set Point.',
+  'HV-P04-062':
+    '[Enter] [Receive Area]\nYou may discard 1 Shiratorizawa card from your hand and pay 2 Guts to use this skill. This character gets +2 Receive Point, put the top 2 cards of your deck into your Drop Area, and add up to 1 Shiratorizawa 3rd Year card among them to your hand.',
+  'HV-P04-063':
+    '[Enter] [Attack Area]\nYou may pay 3 Guts to use this skill. If all cards paid are Fukurodani other than "Kotaro Bokuto" with different card names, this character gets +7 Attack Point.',
+  'HV-P04-064':
+    '[Enter] [Set Area]\nYou may pay 2 Guts to use this skill. This character gets +1 Set Point, and you may swap up to 1 Fukurodani Character card in your hand with up to 1 Fukurodani Guts in your Attack Area.',
+  'HV-P04-065':
+    '[Enter] [Attack Area]\nIf your Set character is "Akinori Konoha", you may discard 1 Fukurodani 3rd Year card from your hand to use this skill. This character gets +4 Attack Point.',
+  'HV-P04-066':
+    '[Enter] [Receive Area]\nYou may discard 1 Fukurodani 3rd Year card from your hand and pay 2 Guts to use this skill. This character gets +1 Receive Point, and add up to 1 Fukurodani 3rd Year card from your Drop Area to your hand.',
+  'HV-P04-067':
+    '[Enter] [Serve Area]\nYou may discard 1 Fukurodani 3rd Year card from your hand and pay 1 Guts to use this skill. Draw 2 cards and this character gets +3 Serve Point.',
+  'HV-P04-068':
+    "[Enter] [Serve Area]\nIf all of your characters are Inarizaki and this character entered on top of \"Atsumu Miya\", draw 1 card, and during your opponent's next turn, whenever an S Set character enters from your opponent's hand, it gets -1 Set Point.",
+  'HV-P04-070':
+    "[Enter] [Receive Area]\nIf you have 3 or more Inarizaki cards in your Event Area, you may discard 1 Inarizaki card from your hand to use this skill. This character gets +2 Receive Point, and during this turn, your Inarizaki characters' parameters cannot be reduced.",
+  'HV-P04-072':
+    '[Receive Phase] [Hand]\n[Discard this card from your hand]: One of your Pseudo-Youth characters gets +2 Receive Point, and put up to 1 Pseudo-Youth Character card other than "Shoyo Hinata" from your Drop Area on the bottom of your deck.',
+  'HV-P04-073':
+    '[Enter] [Block Area]\nIf you have 4 or more cards in your Event Area, you may pay 1 Guts to use this skill. This character gets +2 Block Point, and put up to 3 "Akira Kunimi" from your opponent\'s Guts into their Drop Area.',
+  'HV-P04-074':
+    '[Enter] [Serve Area] [Attack Area]\nYou may put 1 Ball Boy Character card from your hand into your Event Area to use this skill. Draw 1 card and one parameter of this character gets +2.',
+  'HV-P04-076':
+    '[Enter] [Set Area]\nYou may pay 2 Guts to use this skill. If all cards paid are Youth S, draw 1 card, this character gets +1 Set Point, and put up to 1 Youth Event card from your Drop Area into your Event Area.',
+  'HV-P04-077':
+    '[Enter] [Receive Area] [Attack Area]\nYou may put 1 Youth Event card from your hand into your Event Area to use this skill. Draw 1 card and one parameter of this character gets +3.',
+  'HV-P04-078':
+    "[Enter] [Serve Area]\nIf you have 4 or more \"This Old Guy's Gonna Get Serious Too.\" in your Event Area, draw 1 card, and during your opponent's next turn, your opponent cannot put a Receive character with an original Receive Point of 4 or more onto the court.",
+  'HV-P04-079':
+    '[Enter] [Receive Area] [Attack Area]\nYou may pay 3 Guts to use this skill. One parameter of this character gets +3, and if you have 4 or more "This Old Guy\'s Gonna Get Serious Too." in your Event Area, one parameter gets an additional +1.',
+  'HV-P04-080':
+    '[Enter] [Set Area]\nYou may pay 2 Guts to use this skill. This character gets +2 Set Point, look at the top 3 cards of your deck, reveal up to 1 "This Old Guy\'s Gonna Get Serious Too." among them and add it to your hand, and put the rest on the bottom of your deck in any order.',
+  'HV-P04-082':
+    "[Attack]\n[Once per Turn] If your Set character is \"Tobio Kageyama\" and your Attack character is \"Shoyo Hinata\", one of your characters gets +1 Attack Point, and during your opponent's next turn, when your opponent declares Lost, put up to 1 \"Tobio Kageyama\" from your Drop Area as Guts under your Set Area and add up to 1 \"Shoyo Hinata\" from your Drop Area to your hand.",
+  'HV-P04-083':
+    '[Set]\nYou may use this skill if your Set character is "Tobio Kageyama". Return 1 of your Set characters to your hand, put up to 1 "Koshi Sugawara" from your hand into your Set Area, and set its Set Point to 3.',
+  'HV-P04-084':
+    '[Receive] [Set] [Attack]\n[Once per Turn] You may use this skill if you have 5 or fewer cards in your Event Area. Draw 1 card, and one of your Karasuno 3rd Year characters gets +1 Receive Point. Furthermore, if you have 8 or more Karasuno Character cards with different card names in your Drop Area, draw 1 card and one parameter gets an additional +2.',
+  'HV-P04-085':
+    '[Draw] [Receive]\nLook at the top 3 cards of your deck, reveal up to 1 Aoba Johsai card among them and add it to your hand, and put the rest on the bottom of your deck in any order.',
+  'HV-P04-086':
+    '[Draw]\nDraw up to 1 card, and if you have 4 or fewer cards in hand, add up to 1 "Kentaro Kyotani" from your Drop Area to your hand.',
+  'HV-P04-087':
+    "[Serve] [Draw]\nChoose 1 of the following:\n▶ If it is the Serve Phase, put 1 \"Toru Oikawa\" from your Drop Area into your Serve Area, and during your opponent's next turn, your opponent cannot add cards to their hand during their Draw Phase.\n▶ If it is the Draw Phase, draw 1 card.",
+  'HV-P04-088':
+    "[Attack]\n[Once per Turn] Draw 1 card, and one of your Aoba Johsai Attack characters gets +1 Attack Point. If that character's Attack Point is 8 or more, during your opponent's next turn, whenever your opponent puts a Receive character onto the court, it gets -1 Receive Point.",
+  'HV-P04-089':
+    '[Receive]\n[Once per Turn] Draw 1 card, and one of your Aoba Johsai 3rd Year characters gets +1 Receive Point. You may discard 1 Aoba Johsai 3rd Year Character card from your hand to give it an additional +2 Receive Point.',
+  'HV-P04-090':
+    "[Attack]\nDraw 1 card. If your Attack character is \"Yudai Hyakuzawa\", use both of the following:\n▶ During your opponent's next turn, whenever your opponent puts a Block character onto the court, it gets -1 Block Point.\n▶ During your opponent's next turn, whenever your opponent puts a Receive character onto the court, it gets -1 Receive Point.",
+  'HV-P04-091':
+    '[Receive]\n[Once per Turn] One of your Kakugawa 2nd Year characters gets +1 Receive Point, and if your Attack character is "Yudai Hyakuzawa", draw 1 card and it gets an additional +1 Receive Point.',
+  'HV-P04-092':
+    '[Block] [Attack]\nDraw 1 card, and one of your "Yudai Hyakuzawa" characters gets +1 to one parameter.',
+  'HV-P04-093':
+    '[Serve] [Block] [Receive] [Set] [Attack]\n[Once per Turn] Draw 1 card. If all of your characters and all cards in your Drop Area are Johzenji, you may return all Johzenji cards from your Event Area and Drop Area to your deck and shuffle it.',
+  'HV-P04-094':
+    '[Draw] [Receive]\n[Once per Turn] Draw 1 card, and one of your Johzenji characters gets +1 Receive Point. You may shuffle your deck.',
+  'HV-P04-095':
+    '[Receive] [Attack]\nOne of your Johzenji characters gets +1 to one parameter. You may put up to 3 cards from the top of your deck into your Drop Area; if 1 or more of them are Event cards, draw 1 card and it gets an additional +1 Receive Point.',
+  'HV-P04-096':
+    '[Draw]\nDraw 1 card, look at the top 3 cards of your deck, reveal up to 1 "Takeru Nakashima" or "To the Former \\"Little Giant\\"" among them and add it to your hand, and put the rest on the bottom of your deck in any order.',
+  'HV-P04-097':
+    "[Attack]\n[Once per Turn] If all of your characters are Wakutani Minami, during your opponent's next turn, whenever your opponent's Receive character with an original Receive Point of 5 or more enters, it gets -2 Receive Point, and if your Attack character is \"Takeru Nakashima\", it gets an additional -1 Receive Point.",
+  'HV-P04-098':
+    '[Receive]\nDraw 1 card, and choose 1 of the following:\n▶ One of your Wakutani Minami characters gets +1 Receive Point.\n▶ Set the Receive Point of one of your Wakutani Minami characters to 6.',
+  'HV-P04-099':
+    '[Set]\n[Once per Turn] You may use this skill if your Set character is "Atsumu Miya". Draw 1 card and that character gets +1 Set Point. Furthermore, look at the top 3 cards of your deck, reveal up to 1 "SPOT ON!!" among them and add it to your hand, and put the rest on the bottom of your deck in any order.',
+  'HV-P04-100':
+    '[Draw]\nBoth you and your opponent may draw 2 cards. During this Draw Phase, you cannot add cards to your hand.',
+  'HV-P04-101':
+    '[Receive] [Attack]\nIf all of your characters are Neighborhood Association, draw 1 card, one of your characters gets +1 Receive Point, and if you have 4 or more "This Old Guy\'s Gonna Get Serious Too." in your Event Area, it gets an additional +1 Attack Point.',
 };

@@ -116,6 +116,7 @@ export type EffectAction =
       count: number;
       zones?: GutsZoneKey[];
       filter: CardFilterSpec;
+      requireBlockNames?: string[];
       onMatchedActions: EffectAction[];
     }
   | {
@@ -272,8 +273,9 @@ export type EffectAction =
     }
   | {
       type: 'BACK_ATTACK';
-      fromZone: 'receive' | 'serve';
-      power: number;
+      fromZone: 'receive' | 'serve' | 'block0';
+      power?: number;
+      attackBonus?: number;
     }
   | {
       type: 'PAY_GUTS_MULTI_ZONE';
@@ -311,6 +313,9 @@ export type EffectAction =
       type: 'ENTER_GUTS_CHAR_TO_ZONE';
       zone: GutsZoneKey;
       name: string;
+      fromAnyZone?: boolean;
+      statOverride?: { stat: PowerStatKey; value: number };
+      statBuff?: { stat: PowerStatKey; amount: number };
     }
   | {
       type: 'SWAP_GUTS_BETWEEN_ZONES';
@@ -351,17 +356,122 @@ export type EffectAction =
       preventParamReduction?: boolean;
       receiveCharEnterBonus?: number;
       receiveCharEnterFilter?: { school?: string; years?: string[] };
+      tossCharEnterBonus?: number;
+      banReceiveCharName?: string;
       backAttackBonus?: number;
       drawOnOwnEventDropCardNo?: string;
+      opponentNextBlockPenalty?: number;
+      opponentNextHighRcvPenalty?: number;
       opponentNextCenterBlockerPenalty?: number;
       opponentNextSetterTossOverride?: number;
       opponentNextSetterTossPenalty?: number;
       opponentNextLiberoReceivePenalty?: number;
+      opponentNextMaxOrigReceiveAllowed?: number;
+      opponentNextSkipDrawPhase?: boolean;
       opponentNextSilenceAttackEvents?: boolean;
       opponentNextSilenceBlockers?: boolean;
+      opponentNextSilenceCenterBlocker?: boolean;
+      opponentNextSilenceHandReceive?: boolean;
       opponentNextNullifyStuffed?: boolean;
       opponentNextNullifyDeflection?: boolean;
       opponentNextOffenseProtected?: boolean;
+      opponentNextBlockOutMaxOrigBlock?: number;
+      opponentNextDrawOnHighBlocker?: boolean;
+      opponentNextOnLostRecycle?: {
+        gutsName: string;
+        gutsZone: GutsZoneKey;
+        handName: string;
+      };
+    }
+  | {
+      type: 'MILL_COUNT_EVENTS';
+      count: number;
+      tiers: { minEvents: number; exactEvents?: number; actions: EffectAction[] }[];
+    }
+  | {
+      type: 'SYNCHRONIZED_ATTACK';
+      school: string;
+      excludeName: string;
+      maxPay: number;
+    }
+  | {
+      type: 'PAY_GUTS_DISTINCT_BONUS';
+      count: number;
+      zones?: GutsZoneKey[];
+      filter: CardFilterSpec;
+      mode: 'sum_block_to_receive' | 'fixed_if_distinct' | 'fixed_plus_no_ability_bonus';
+      stat: PowerStatKey;
+      baseAmount?: number;
+      bonusAmount?: number;
+      bonusFilter?: CardFilterSpec;
+    }
+  | {
+      type: 'PLAY_CHAR_FROM_DROP_TO_ZONE';
+      zone: GutsZoneKey | 'side-blocker';
+      filter: CardFilterSpec;
+      statOverride?: { stat: PowerStatKey; value: number };
+      statBuff?: { stat: PowerStatKey; amount: number };
+      secondFilter?: CardFilterSpec;
+    }
+  | {
+      type: 'SHUFFLE_DECK';
+    }
+  | {
+      type: 'RECYCLE_SCHOOL_TO_DECK';
+      school: string;
+    }
+  | {
+      type: 'BOTH_DRAW';
+      count: number;
+    }
+  | {
+      type: 'DROP_OPP_GUTS_BY_NAME';
+      name: string;
+      maxCount: number;
+    }
+  | {
+      type: 'SWAP_HAND_AND_ZONE_GUTS';
+      zone: GutsZoneKey;
+      filter: CardFilterSpec;
+    }
+  | {
+      type: 'BOUNCE_AND_PLAY_FROM_HAND';
+      zone: GutsZoneKey;
+      playName: string;
+      setStatOverride?: { stat: PowerStatKey; value: number };
+    }
+  | {
+      type: 'PUT_DROP_TO_EVENT_AREA';
+      filter: CardFilterSpec;
+    }
+  | {
+      type: 'IF_DROP_DISTINCT_CHARS';
+      school: string;
+      minDistinct: number;
+      actions: EffectAction[];
+    }
+  | {
+      type: 'IF_EVENT_NAME_COUNT';
+      cardName: string;
+      minCount: number;
+      actions: EffectAction[];
+    }
+  | {
+      type: 'IF_CURRENT_POWER_AT_LEAST';
+      stat: PowerStatKey;
+      minPower: number;
+      actions: EffectAction[];
+    }
+  | {
+      type: 'IF_RECEIVE_AND_TOSS_NAMES';
+      receiveName: string;
+      tossName: string;
+      actions: EffectAction[];
+    }
+  | {
+      type: 'MILL_AND_ADD_ONE';
+      count: number;
+      filter: CardFilterSpec;
     }
   | {
       type: 'SEARCH_TOP_TWO_STEP';
@@ -482,6 +592,11 @@ export interface ParsedSkillResult {
     requireSelfScoreFewerThanOpp?: boolean;
     maxCombinedScoreCards?: number;
     requireEnteredOnSchool?: string;
+    requireEnteredOnName?: string;
+    requireEnteredOnSchoolPos?: { school: string; position: string };
+    requireOpponentHasCourtYear?: string;
+    maxSelfEventAreaCards?: number;
+    requireNoSideBlockers?: boolean;
     requireIncomingSource?: 'SERVE' | 'ATTACK' | 'BLOCK_STUFF';
     requireEnteredBySkill?: boolean;
     requireOddGutsInZone?: GutsZoneKey;

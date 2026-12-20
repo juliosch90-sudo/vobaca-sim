@@ -112,12 +112,16 @@ export interface PhasePowerModifiers {
   preventParamReduction?: boolean;
   receiveCharEnterBonus?: number;
   receiveCharEnterFilter?: { school?: string; years?: string[] };
+  tossCharEnterBonus?: number;
+  banReceiveCharNames?: string[];
   backAttackBonus?: number;
   namedAttackBuffs?: Record<string, number>;
   drawOnOwnEventDropCardNo?: string | null;
   opponentNextAttackPenalty: number;
   opponentNextTossPenalty: number;
   opponentNextReceivePenalty: number;
+  opponentNextBlockPenalty?: number;
+  opponentNextHighRcvPenalty?: number;
   opponentNextCenterBlockerPenalty?: number;
   opponentNextSetterTossOverride?: number | null;
   opponentNextSetterTossPenalty?: number;
@@ -125,12 +129,23 @@ export interface PhasePowerModifiers {
   opponentNextMaxBlockers: number | null;
   opponentNextCannotBlock: boolean;
   opponentNextMinBlockRequired: number | null;
+  opponentNextMaxOrigReceiveAllowed?: number | null;
+  opponentNextSkipDrawPhase?: boolean;
   opponentNextSilenceReceiveAndSet: boolean;
   opponentNextSilenceAttackEvents?: boolean;
   opponentNextSilenceBlockers?: boolean;
+  opponentNextSilenceCenterBlocker?: boolean;
+  opponentNextSilenceHandReceive?: boolean;
   opponentNextNullifyStuffed?: boolean;
   opponentNextNullifyDeflection?: boolean;
   opponentNextOffenseProtected?: boolean;
+  opponentNextBlockOutMaxOrigBlock?: number | null;
+  opponentNextDrawOnHighBlocker?: boolean;
+  opponentNextOnLostRecycle?: {
+    gutsName: string;
+    gutsZone: GutsZoneKey;
+    handName: string;
+  } | null;
   opponentNextMillOnNonDrawAdd: number;
 }
 
@@ -170,6 +185,8 @@ export interface PlayerPendingDebuffs {
   attackPenalty: number;
   tossPenalty: number;
   receivePenalty: number;
+  blockPenalty?: number;
+  highRcvPenalty?: number;
   centerBlockerPenalty?: number;
   setterTossOverride?: number | null;
   setterTossPenalty?: number;
@@ -177,12 +194,23 @@ export interface PlayerPendingDebuffs {
   maxBlockers: number | null;
   cannotBlock: boolean;
   minBlockRequired: number | null;
+  maxOrigReceiveAllowed?: number | null;
+  skipDrawPhase?: boolean;
   silenceReceiveAndSet: boolean;
   silenceAttackEvents?: boolean;
   silenceBlockers?: boolean;
+  silenceCenterBlocker?: boolean;
+  silenceHandReceive?: boolean;
   nullifyStuffed?: boolean;
   nullifyDeflection?: boolean;
   offenseProtected?: boolean;
+  blockOutMaxOrigBlock?: number | null;
+  drawOnHighBlocker?: boolean;
+  onLostRecycle?: {
+    gutsName: string;
+    gutsZone: GutsZoneKey;
+    handName: string;
+  } | null;
   millOnNonDrawAdd: number;
 }
 
