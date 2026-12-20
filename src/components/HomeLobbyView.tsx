@@ -13,11 +13,16 @@ import {
 } from '../../shared/engine/skillParser.js';
 import type { Card } from '../../shared/types/card.js';
 import type { BotDifficulty, DeckList, PlayerId } from '../../shared/types/game.js';
+import { usePublicRooms } from '../hooks/usePublicRooms';
 import {
   useServerStats,
   type ServerStatsStatus,
 } from '../hooks/useServerStats';
-import type { PublicServerStats } from '../services/onlineSocket';
+import {
+  PUBLIC_ROOM_TAGS,
+  type PublicRoomTag,
+  type PublicServerStats,
+} from '../services/onlineSocket';
 import { useGameStore } from '../store/useGameStore';
 import { bgmEngine, DEFAULT_YOUTUBE_PRESET } from '../utils/bgmEngine';
 import { detectSchoolThemeFromDeck } from '../utils/schoolThemes';
@@ -27,13 +32,16 @@ import {
   BookDatabaseIcon,
   BotIcon,
   CheckIcon,
+  ClockIcon,
   CopyIcon,
   GlobeIcon,
   HeadphonesIcon,
   LayersIcon,
   LinkIcon,
+  LockIcon,
   PencilIcon,
   PlusIcon,
+  RefreshCwIcon,
   ShuffleIcon,
   SwordsIcon,
   VolleyballIcon,
@@ -43,26 +51,39 @@ import { SchoolEmblem } from './SchoolEmblem';
 function formatPublicStatsSummary(
   stats: PublicServerStats | null,
   status: ServerStatsStatus
-): string {
+): { text: string; hasOpenTables: boolean } {
   if (!stats) {
     if (status === 'waking' || status === 'loading') {
-      return 'Acordando servidor...';
+      return { text: 'Acordando servidor...', hasOpenTables: false };
     }
-    return 'Status indisponível';
+    return { text: 'Status indisponível', hasOpenTables: false };
   }
 
-  if (stats.connectedSockets === 0 && stats.activeRooms === 0) {
-    return '0 online · 0 salas abertas';
+  const publicOpen = stats.publicWaitingRooms ?? 0;
+  if (publicOpen > 0) {
+    const tablesLabel =
+      publicOpen === 1 ? '1 mesa aberta' : `${publicOpen} mesas abertas`;
+    return {
+      text: `${tablesLabel} · ${stats.connectedSockets} online`,
+      hasOpenTables: true,
+    };
   }
 
-  const waitingLabel =
-    stats.waitingRooms === 1
-      ? '1 sala aguardando'
-      : `${stats.waitingRooms} salas aguardando`;
-  const playingLabel =
-    stats.playingRooms === 1 ? '1 partida' : `${stats.playingRooms} partidas`;
+  return {
+    text: `${stats.connectedSockets} online · 0 mesas abertas`,
+    hasOpenTables: false,
+  };
+}
 
-  return `${stats.connectedSockets} online · ${playingLabel} (${stats.playersInRooms} jogando) · ${waitingLabel}`;
+function formatRelativeWaitTime(isoDate: string, nowMs: number): string {
+  const ts = Date.parse(isoDate);
+  if (Number.isNaN(ts)) return 'agora';
+  const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
+  if (diffSec < 45) return 'agora';
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `há ${mins} min`;
+  const hours = Math.floor(mins / 60);
+  return `há ${hours}h`;
 }
 
 type LobbyMode = 'vs-bot' | 'local-2p' | 'online';
@@ -320,6 +341,9 @@ export function HomeLobbyView() {
 
   const onlineStatus = useGameStore((s) => s.onlineStatus);
   const onlineRoomCode = useGameStore((s) => s.onlineRoomCode);
+  const onlineRoomIsPublic = useGameStore((s) => s.onlineRoomIsPublic);
+  const onlineRoomName = useGameStore((s) => s.onlineRoomName);
+  const onlineRoomTag = useGameStore((s) => s.onlineRoomTag);
   const onlineWaitingForOpponent = useGameStore(
     (s) => s.onlineWaitingForOpponent
   );
@@ -340,6 +364,7 @@ export function HomeLobbyView() {
   const createOnlineRoom = useGameStore((s) => s.createOnlineRoom);
   const cancelOnlineRoom = useGameStore((s) => s.cancelOnlineRoom);
   const joinOnlineRoom = useGameStore((s) => s.joinOnlineRoom);
+  const joinPublicOnlineRoom = useGameStore((s) => s.joinPublicOnlineRoom);
   const clearOnlineError = useGameStore((s) => s.clearOnlineError);
 
   const bgm = useSyncExternalStore(bgmEngine.subscribe, bgmEngine.getSnapshot);
@@ -353,15 +378,28 @@ export function HomeLobbyView() {
   const [startError, setStartError] = useState<string | null>(null);
 
   const [nickname, setNickname] = useState<string>(loadNickname);
+  const [roomIsPublic, setRoomIsPublic] = useState<boolean>(true);
+  const [roomNameInput, setRoomNameInput] = useState<string>('');
+  const [roomTag, setRoomTag] = useState<PublicRoomTag>('Casual');
   const [joinRoomCode, setJoinRoomCode] = useState<string>(urlRoomCode ?? '');
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [clockNow, setClockNow] = useState<number>(() => Date.now());
 
   const { stats: serverStats, status: serverStatsStatus } = useServerStats(true);
-  const statsSummaryText = formatPublicStatsSummary(
-    serverStats,
-    serverStatsStatus
-  );
+  const statsDisplay = formatPublicStatsSummary(serverStats, serverStatsStatus);
+
+  const {
+    rooms: publicRooms,
+    status: publicRoomsStatus,
+    refresh: refreshPublicRooms,
+  } = usePublicRooms(lobbyMode === 'online' && !onlineWaitingForOpponent);
+
+  useEffect(() => {
+    if (lobbyMode !== 'online') return;
+    const id = window.setInterval(() => setClockNow(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, [lobbyMode]);
 
   // Lazily connect Socket.IO only when Online tab is active (so Bot/Local work 100% offline!)
   useEffect(() => {
@@ -781,31 +819,38 @@ export function HomeLobbyView() {
                     data-connected-sockets={serverStats?.connectedSockets ?? ''}
                     data-active-rooms={serverStats?.activeRooms ?? ''}
                     data-waiting-rooms={serverStats?.waitingRooms ?? ''}
+                    data-public-waiting-rooms={
+                      serverStats?.publicWaitingRooms ?? ''
+                    }
                     data-playing-rooms={serverStats?.playingRooms ?? ''}
                     data-players-in-rooms={serverStats?.playersInRooms ?? ''}
                     className="mt-auto flex items-center gap-1.5 border-t border-white/[0.06] pt-1.5 text-[11px] font-medium"
                   >
                     <span
                       className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                        serverStats
-                          ? 'bg-emerald-400'
-                          : serverStatsStatus === 'waking' ||
-                              serverStatsStatus === 'loading'
-                            ? 'animate-pulse bg-amber-400'
-                            : 'bg-slate-500'
+                        statsDisplay.hasOpenTables
+                          ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]'
+                          : serverStats
+                            ? 'bg-emerald-400/75'
+                            : serverStatsStatus === 'waking' ||
+                                serverStatsStatus === 'loading'
+                              ? 'animate-pulse bg-amber-400'
+                              : 'bg-slate-500'
                       }`}
                     />
                     <span
                       className={
-                        serverStats
-                          ? 'text-slate-200'
-                          : serverStatsStatus === 'waking' ||
-                              serverStatsStatus === 'loading'
-                            ? 'text-amber-200/90'
-                            : 'text-slate-500'
+                        statsDisplay.hasOpenTables
+                          ? 'font-semibold text-emerald-300'
+                          : serverStats
+                            ? 'text-slate-300'
+                            : serverStatsStatus === 'waking' ||
+                                serverStatsStatus === 'loading'
+                              ? 'text-amber-200/90'
+                              : 'text-slate-500'
                       }
                     >
-                      {statsSummaryText}
+                      {statsDisplay.text}
                     </span>
                   </div>
                 )}
@@ -884,10 +929,38 @@ export function HomeLobbyView() {
                 data-testid="waiting-room-panel"
                 className="mt-4 flex flex-col items-center rounded border border-orange-500/35 bg-[#0d0f14] p-5 text-center"
               >
-                <span className="inline-flex items-center gap-2 rounded bg-orange-500/15 px-3 py-1 text-xs font-bold text-orange-300">
-                  <span className="h-2 w-2 animate-ping rounded-full bg-orange-400" />
-                  Aguardando oponente entrar na sala...
-                </span>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <span
+                    data-testid="waiting-room-visibility-badge"
+                    className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
+                      onlineRoomIsPublic
+                        ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-300'
+                        : 'border-slate-600 bg-slate-800/80 text-slate-300'
+                    }`}
+                  >
+                    {onlineRoomIsPublic ? (
+                      <GlobeIcon className="h-3 w-3" />
+                    ) : (
+                      <LockIcon className="h-3 w-3" />
+                    )}
+                    <span>{onlineRoomIsPublic ? 'PÚBLICA' : 'PRIVADA'}</span>
+                  </span>
+                  {onlineRoomTag && onlineRoomIsPublic && (
+                    <span className="rounded border border-white/10 bg-[#14171f] px-2 py-0.5 text-[11px] font-semibold text-slate-300">
+                      {onlineRoomTag}
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1.5 rounded bg-orange-500/15 px-2.5 py-0.5 text-[11px] font-bold text-orange-300">
+                    <span className="h-1.5 w-1.5 animate-ping rounded-full bg-orange-400" />
+                    Aguardando oponente...
+                  </span>
+                </div>
+
+                {onlineRoomIsPublic && onlineRoomName && (
+                  <p className="mt-2 text-sm font-semibold text-white">
+                    {onlineRoomName}
+                  </p>
+                )}
 
                 <div className="mt-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">
                   Código da Sala
@@ -933,86 +1006,293 @@ export function HomeLobbyView() {
                     onClick={cancelOnlineRoom}
                     className="rounded border border-rose-500/40 bg-rose-500/12 px-3.5 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/20"
                   >
-                    Cancelar Sala
+                    Cancelar sala
                   </button>
                 </div>
 
                 <p className="mt-3 text-xs text-slate-400">
-                  Compartilhe{' '}
+                  {onlineRoomIsPublic
+                    ? 'Sua mesa já está visível na lista pública do Lobby. Você também pode enviar o link direto: '
+                    : 'Compartilhe o link privado: '}
                   <code className="rounded bg-[#14171f] px-1.5 py-0.5 text-orange-300">
                     {window.location.origin}/?room={onlineRoomCode}
-                  </code>{' '}
-                  com o adversário.
+                  </code>
                 </p>
               </div>
             ) : (
               <>
-                <div className="mt-3 grid gap-3 md:grid-cols-2">
-                  <div className="space-y-2.5 rounded border border-white/[0.08] bg-[#0d0f14] p-3">
-                    <div>
-                      <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                        Seu Apelido
-                      </label>
-                      <input
-                        type="text"
-                        data-testid="online-nickname-input"
-                        value={nickname}
-                        onChange={(e) => handleSaveNickname(e.target.value)}
-                        placeholder="Ex: Hinata#10"
-                        maxLength={28}
-                        className="w-full rounded border border-white/12 bg-[#14171f] px-3 py-1.5 text-sm text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
-                      />
+                <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+                  {/* Left: Create Room (Public/Private) + Private Code Join */}
+                  <div className="flex flex-col gap-3">
+                    <div className="space-y-2.5 rounded border border-white/[0.08] bg-[#0d0f14] p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-xs font-bold uppercase tracking-wider text-white">
+                          Criar Sala
+                        </span>
+                        {/* Public / Private toggle */}
+                        <div className="inline-flex rounded border border-white/10 bg-[#14171f] p-0.5">
+                          <button
+                            type="button"
+                            data-testid="room-visibility-public-btn"
+                            onClick={() => setRoomIsPublic(true)}
+                            className={`inline-flex items-center gap-1 rounded-sm px-2.5 py-1 text-[11px] font-semibold transition ${
+                              roomIsPublic
+                                ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/45'
+                                : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            <GlobeIcon className="h-3 w-3" />
+                            <span>Pública</span>
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="room-visibility-private-btn"
+                            onClick={() => setRoomIsPublic(false)}
+                            className={`inline-flex items-center gap-1 rounded-sm px-2.5 py-1 text-[11px] font-semibold transition ${
+                              !roomIsPublic
+                                ? 'bg-orange-500/20 text-orange-300 ring-1 ring-orange-500/45'
+                                : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            <LockIcon className="h-3 w-3" />
+                            <span>Privada</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <p className="text-[11px] text-slate-400">
+                        {roomIsPublic
+                          ? 'Pública aparece na lista do Lobby para entrada em 1 clique.'
+                          : 'Privada exige código de 6 caracteres ou link de convite.'}
+                      </p>
+
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <div>
+                          <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            Seu apelido
+                          </label>
+                          <input
+                            type="text"
+                            data-testid="online-nickname-input"
+                            value={nickname}
+                            onChange={(e) => handleSaveNickname(e.target.value)}
+                            placeholder="Ex: Hinata#10"
+                            maxLength={24}
+                            className="w-full rounded border border-white/12 bg-[#14171f] px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            Nome da sala (opcional)
+                          </label>
+                          <input
+                            type="text"
+                            data-testid="online-room-name-input"
+                            value={roomNameInput}
+                            onChange={(e) => setRoomNameInput(e.target.value)}
+                            placeholder="Duelo casual"
+                            maxLength={32}
+                            className="w-full rounded border border-white/12 bg-[#14171f] px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                          Etiqueta
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {PUBLIC_ROOM_TAGS.map((tag) => (
+                            <button
+                              key={tag}
+                              type="button"
+                              data-testid={`online-room-tag-${tag}`}
+                              onClick={() => setRoomTag(tag)}
+                              className={`rounded border px-2.5 py-1 text-[11px] font-semibold transition ${
+                                roomTag === tag
+                                  ? 'border-orange-500/60 bg-orange-500/18 text-orange-200'
+                                  : 'border-white/10 bg-[#14171f] text-slate-400 hover:border-white/20 hover:text-slate-200'
+                              }`}
+                            >
+                              {tag}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        data-testid="create-room-btn"
+                        disabled={!p1Validation.isValid}
+                        onClick={() =>
+                          createOnlineRoom(nickname, p1Deck.id, {
+                            isPublic: roomIsPublic,
+                            roomName: roomNameInput.trim() || undefined,
+                            tag: roomTag,
+                          })
+                        }
+                        className="clip-slant-both font-display inline-flex w-full items-center justify-center gap-1.5 bg-orange-500 px-4 py-2 text-base font-extrabold uppercase italic tracking-wider text-slate-950 transition hover:bg-orange-400 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <PlusIcon className="h-4 w-4" />
+                        <span>
+                          {roomIsPublic
+                            ? 'Criar Mesa Pública'
+                            : 'Criar Sala Privada'}
+                        </span>
+                      </button>
                     </div>
 
-                    <button
-                      type="button"
-                      data-testid="create-room-btn"
-                      disabled={!p1Validation.isValid}
-                      onClick={() => createOnlineRoom(nickname, p1Deck.id)}
-                      className="clip-slant-both font-display inline-flex w-full items-center justify-center gap-1.5 bg-orange-500 px-4 py-2 text-base font-extrabold uppercase italic tracking-wider text-slate-950 transition hover:bg-orange-400 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <PlusIcon className="h-4 w-4" />
-                      <span>Criar Sala</span>
-                    </button>
+                    {/* Private room code join */}
+                    <div className="rounded border border-white/[0.08] bg-[#0d0f14] p-3">
+                      <div className="mb-1.5 flex items-center gap-1.5">
+                        <LockIcon className="h-3.5 w-3.5 text-slate-400" />
+                        <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                          Entrar por Código (Privada)
+                        </label>
+                      </div>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          data-testid="join-room-input"
+                          value={joinRoomCode}
+                          onChange={(e) =>
+                            setJoinRoomCode(
+                              e.target.value
+                                .toUpperCase()
+                                .replace(/[^A-Z0-9]/g, '')
+                                .slice(0, 6)
+                            )
+                          }
+                          placeholder="EX: 7K4P2M"
+                          maxLength={6}
+                          className="min-w-0 flex-1 rounded border border-white/12 bg-[#14171f] px-3 py-1.5 font-mono text-xs uppercase tracking-widest text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          data-testid="join-room-btn"
+                          disabled={
+                            !p1Validation.isValid ||
+                            joinRoomCode.trim().length !== 6
+                          }
+                          onClick={() =>
+                            joinOnlineRoom(joinRoomCode, nickname, p1Deck.id)
+                          }
+                          className="clip-slant-both font-display inline-flex shrink-0 items-center gap-1 border border-emerald-500/45 bg-emerald-500/18 px-4 py-1.5 text-sm font-extrabold uppercase italic tracking-wider text-emerald-200 transition hover:bg-emerald-500/28 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <span>Entrar</span>
+                          <ArrowRightIcon className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="space-y-2.5 rounded border border-white/[0.08] bg-[#0d0f14] p-3">
-                    <div>
-                      <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                        Entrar em Sala Existente (6 caracteres)
-                      </label>
-                      <input
-                        type="text"
-                        data-testid="join-room-input"
-                        value={joinRoomCode}
-                        onChange={(e) =>
-                          setJoinRoomCode(
-                            e.target.value
-                              .toUpperCase()
-                              .replace(/[^A-Z0-9]/g, '')
-                              .slice(0, 6)
-                          )
-                        }
-                        placeholder="Ex: 7K4P2M"
-                        maxLength={6}
-                        className="w-full rounded border border-white/12 bg-[#14171f] px-3 py-1.5 font-mono text-sm uppercase tracking-widest text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
-                      />
+                  {/* Right: Live Open Public Tables List */}
+                  <div
+                    data-testid="public-rooms-panel"
+                    className="flex flex-col rounded border border-white/[0.08] bg-[#0d0f14] p-3"
+                  >
+                    <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-white/[0.07] pb-2">
+                      <div className="flex items-center gap-2">
+                        <GlobeIcon className="h-4 w-4 text-emerald-400" />
+                        <h4 className="font-display text-sm font-bold uppercase tracking-wider text-white">
+                          Mesas Abertas
+                        </h4>
+                        <span
+                          data-testid="public-rooms-count"
+                          className="font-display rounded bg-white/[0.06] px-1.5 py-0.5 text-[11px] font-bold text-slate-300"
+                        >
+                          {publicRooms.length}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid="refresh-public-rooms-btn"
+                        onClick={refreshPublicRooms}
+                        title="Atualizar lista de mesas abertas"
+                        className="inline-flex items-center gap-1 rounded border border-white/10 bg-[#14171f] px-2 py-1 text-[11px] font-semibold text-slate-300 transition hover:border-white/25 hover:text-white"
+                      >
+                        <RefreshCwIcon
+                          className={`h-3 w-3 ${
+                            publicRoomsStatus === 'loading'
+                              ? 'animate-spin text-orange-400'
+                              : ''
+                          }`}
+                        />
+                        <span>Atualizar</span>
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      data-testid="join-room-btn"
-                      disabled={
-                        !p1Validation.isValid ||
-                        joinRoomCode.trim().length !== 6
-                      }
-                      onClick={() =>
-                        joinOnlineRoom(joinRoomCode, nickname, p1Deck.id)
-                      }
-                      className="clip-slant-both font-display inline-flex w-full items-center justify-center gap-1.5 border border-emerald-500/45 bg-emerald-500/18 px-4 py-2 text-base font-extrabold uppercase italic tracking-wider text-emerald-200 transition hover:bg-emerald-500/28 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <span>Entrar em Sala</span>
-                      <ArrowRightIcon className="h-4 w-4" />
-                    </button>
+
+                    {publicRooms.length === 0 ? (
+                      <div
+                        data-testid="public-rooms-empty"
+                        className="flex flex-1 flex-col items-center justify-center rounded border border-dashed border-white/[0.08] bg-[#14171f]/50 px-4 py-8 text-center"
+                      >
+                        <GlobeIcon className="h-6 w-6 text-slate-600" />
+                        <p className="mt-2 text-xs text-slate-400">
+                          Nenhuma mesa pública aberta — crie uma acima ou entre
+                          por código.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="flex max-h-[268px] flex-col gap-2 overflow-y-auto pr-0.5">
+                        {publicRooms.map((room) => (
+                          <div
+                            key={room.publicId}
+                            data-testid="public-room-item"
+                            data-public-id={room.publicId}
+                            className="flex items-center justify-between gap-3 rounded border border-white/[0.08] bg-[#14171f] px-3 py-2.5 transition hover:border-white/20"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="truncate text-xs font-bold text-white">
+                                  {room.roomName}
+                                </span>
+                                <span className="rounded border border-orange-500/35 bg-orange-500/12 px-1.5 py-0.5 text-[10px] font-bold text-orange-200">
+                                  {room.tag}
+                                </span>
+                                <span className="rounded border border-white/10 bg-[#0d0f14] px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">
+                                  {room.deckType === 'preset'
+                                    ? 'Preset'
+                                    : 'Custom'}
+                                </span>
+                              </div>
+                              <div className="mt-1 flex items-center gap-2.5 text-[11px] text-slate-400">
+                                <span className="truncate">
+                                  Host:{' '}
+                                  <strong className="font-semibold text-slate-200">
+                                    {room.hostName}
+                                  </strong>
+                                </span>
+                                <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-slate-500">
+                                  <ClockIcon className="h-3 w-3" />
+                                  {formatRelativeWaitTime(
+                                    room.createdAt,
+                                    clockNow
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              data-testid="join-public-room-btn"
+                              disabled={!p1Validation.isValid}
+                              onClick={() =>
+                                joinPublicOnlineRoom(
+                                  room.publicId,
+                                  nickname,
+                                  p1Deck.id
+                                )
+                              }
+                              className="clip-slant-both font-display inline-flex shrink-0 items-center gap-1 bg-orange-500 px-3.5 py-1.5 text-sm font-extrabold uppercase italic tracking-wider text-slate-950 transition hover:bg-orange-400 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <span>Entrar</span>
+                              <ArrowRightIcon className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 

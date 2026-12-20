@@ -16,14 +16,18 @@ import {
   cancelRoomSchema,
   createRoomSchema,
   gameActionSchema,
+  joinPublicRoomSchema,
   joinRoomSchema,
+  leaveRoomSchema,
   reconnectRoomSchema,
+  type PublicRoomSummary,
 } from './schemas.js';
 
 export interface PublicServerStats {
   connectedSockets: number;
   activeRooms: number;
   waitingRooms: number;
+  publicWaitingRooms: number;
   playingRooms: number;
   playersInRooms: number;
   updatedAt: string;
@@ -34,7 +38,10 @@ export interface CreateServerOptions {
   host?: string;
   rateLimitMax?: number;
   rateLimitWindowMs?: number;
+  createRoomRateLimitMax?: number;
+  httpRoomsRateLimitMax?: number;
   statsThrottleMs?: number;
+  roomsThrottleMs?: number;
   serveStatic?: boolean;
   quiet?: boolean;
 }
@@ -45,6 +52,7 @@ export interface VobacaServerInstance {
   io: SocketIOServer;
   roomManager: RoomManager;
   getPublicStats: () => PublicServerStats;
+  getPublicRooms: () => PublicRoomSummary[];
   listen: (port: number, host?: string) => Promise<number>;
   close: () => Promise<void>;
 }
@@ -152,6 +160,14 @@ export function createVobacaServer(
     options.rateLimitMax ?? 35,
     options.rateLimitWindowMs ?? 5000
   );
+  const createRoomRateLimiter = new SocketRateLimiter(
+    options.createRoomRateLimitMax ?? 15,
+    60_000
+  );
+  const httpRoomsRateLimiter = new SocketRateLimiter(
+    options.httpRoomsRateLimitMax ?? 120,
+    10_000
+  );
 
   function broadcastRoomState(room: OnlineRoom): void {
     const seats = [room.seats.p1, room.seats.p2];
@@ -177,9 +193,20 @@ export function createVobacaServer(
   let lastStatsBroadcastAt = 0;
   let statsBroadcastTimer: NodeJS.Timeout | null = null;
 
-  const roomManager = new RoomManager(cardMap, broadcastRoomState, () => {
-    scheduleStatsBroadcast();
-  });
+  const roomsThrottleMs = options.roomsThrottleMs ?? 250;
+  let lastRoomsBroadcastAt = 0;
+  let roomsBroadcastTimer: NodeJS.Timeout | null = null;
+
+  const roomManager = new RoomManager(
+    cardMap,
+    broadcastRoomState,
+    () => {
+      scheduleStatsBroadcast();
+    },
+    () => {
+      scheduleRoomsBroadcast();
+    }
+  );
 
   function getPublicStats(): PublicServerStats {
     const roomStats = roomManager.getRoomStatsSummary();
@@ -187,10 +214,15 @@ export function createVobacaServer(
       connectedSockets: io.engine.clientsCount,
       activeRooms: roomStats.activeRooms,
       waitingRooms: roomStats.waitingRooms,
+      publicWaitingRooms: roomStats.publicWaitingRooms,
       playingRooms: roomStats.playingRooms,
       playersInRooms: roomStats.playersInRooms,
       updatedAt: new Date().toISOString(),
     };
+  }
+
+  function getPublicRooms(): PublicRoomSummary[] {
+    return roomManager.getPublicWaitingRooms();
   }
 
   function scheduleStatsBroadcast(): void {
@@ -217,6 +249,30 @@ export function createVobacaServer(
     }
   }
 
+  function scheduleRoomsBroadcast(): void {
+    const now = Date.now();
+    const elapsed = now - lastRoomsBroadcastAt;
+    if (elapsed >= roomsThrottleMs) {
+      if (roomsBroadcastTimer) {
+        clearTimeout(roomsBroadcastTimer);
+        roomsBroadcastTimer = null;
+      }
+      lastRoomsBroadcastAt = now;
+      io.emit('rooms_updated', getPublicRooms());
+      return;
+    }
+
+    if (!roomsBroadcastTimer) {
+      const waitMs = Math.max(10, roomsThrottleMs - elapsed);
+      roomsBroadcastTimer = setTimeout(() => {
+        roomsBroadcastTimer = null;
+        lastRoomsBroadcastAt = Date.now();
+        io.emit('rooms_updated', getPublicRooms());
+      }, waitMs);
+      roomsBroadcastTimer.unref();
+    }
+  }
+
   function emitActionError(
     socketId: string,
     message: string,
@@ -239,6 +295,18 @@ export function createVobacaServer(
   app.get('/api/stats', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json(getPublicStats());
+  });
+
+  app.get('/api/rooms', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!httpRoomsRateLimiter.allow(clientIp)) {
+      res.status(429).json({
+        error: 'Muitas consultas de salas em sequência. Aguarde um instante.',
+      });
+      return;
+    }
+    res.status(200).json(getPublicRooms());
   });
 
   if (options.serveStatic !== false) {
@@ -296,8 +364,9 @@ export function createVobacaServer(
   // SOCKET.IO ZERO-TRUST MULTIPLAYER HANDLERS
   // ==========================================================================
   io.on('connection', (socket) => {
-    // Send initial public stats snapshot immediately to the newly connected client
+    // Send initial public stats & public rooms snapshot immediately to the newly connected client
     socket.emit('stats:update', getPublicStats());
+    socket.emit('rooms_updated', getPublicRooms());
     scheduleStatsBroadcast();
 
     const guardRate = (): boolean => {
@@ -314,6 +383,14 @@ export function createVobacaServer(
 
     socket.on('create_room', (rawPayload: unknown) => {
       if (!guardRate()) return;
+      if (!createRoomRateLimiter.allow(socket.id)) {
+        emitActionError(
+          socket.id,
+          'Você criou muitas salas em sequência. Aguarde alguns segundos.',
+          'RATE_LIMITED'
+        );
+        return;
+      }
       const parsed = createRoomSchema.safeParse(rawPayload);
       if (!parsed.success) {
         emitActionError(
@@ -324,11 +401,13 @@ export function createVobacaServer(
         return;
       }
 
-      const res = roomManager.createRoom(
-        socket.id,
-        parsed.data.nickname,
-        parsed.data.deck
-      );
+      const nickname = parsed.data.hostName ?? parsed.data.nickname ?? 'Jogador 1';
+      const res = roomManager.createRoom(socket.id, nickname, parsed.data.deck, {
+        isPublic: parsed.data.isPublic,
+        roomName: parsed.data.roomName,
+        hostName: parsed.data.hostName ?? parsed.data.nickname,
+        tag: parsed.data.tag,
+      });
       if (!res.ok) {
         emitActionError(socket.id, res.error, 'CREATE_ROOM_FAILED');
         return;
@@ -339,6 +418,12 @@ export function createVobacaServer(
         roomCode: res.roomCode,
         sessionToken: res.sessionToken,
         seat: res.seat,
+        isPublic: res.isPublic,
+        publicId: res.isPublic ? res.publicId : undefined,
+        roomName: res.roomName,
+        hostName: res.hostName,
+        tag: res.tag,
+        deckType: res.deckType,
       });
       scheduleStatsBroadcast();
     });
@@ -365,6 +450,30 @@ export function createVobacaServer(
       scheduleStatsBroadcast();
     });
 
+    socket.on('leave_room', (rawPayload: unknown) => {
+      if (!guardRate()) return;
+      const parsed = leaveRoomSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        emitActionError(socket.id, 'Dados inválidos para sair da sala.');
+        return;
+      }
+
+      const res = roomManager.leaveRoom(
+        socket.id,
+        parsed.data?.roomCode,
+        parsed.data?.sessionToken
+      );
+      if (!res.ok) {
+        emitActionError(socket.id, res.error);
+        return;
+      }
+      if (res.roomCode) {
+        socket.leave(res.roomCode);
+        socket.emit('room_cancelled', { roomCode: res.roomCode });
+      }
+      scheduleStatsBroadcast();
+    });
+
     socket.on('join_room', (rawPayload: unknown) => {
       if (!guardRate()) return;
       const parsed = joinRoomSchema.safeParse(rawPayload);
@@ -386,6 +495,42 @@ export function createVobacaServer(
       );
       if (!res.ok) {
         emitActionError(socket.id, res.error, 'JOIN_ROOM_FAILED');
+        return;
+      }
+
+      socket.join(res.roomCode);
+      socket.emit('room_joined', {
+        roomCode: res.roomCode,
+        sessionToken: res.sessionToken,
+        seat: res.seat,
+      });
+      broadcastRoomState(res.room);
+      scheduleStatsBroadcast();
+    });
+
+    socket.on('join_public_room', (rawPayload: unknown) => {
+      if (!guardRate()) return;
+      const parsed = joinPublicRoomSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        emitActionError(
+          socket.id,
+          parsed.error.issues[0]?.message ??
+            'Dados inválidos para entrar na mesa pública.',
+          'INVALID_PAYLOAD'
+        );
+        return;
+      }
+
+      const playerName =
+        parsed.data.playerName ?? parsed.data.nickname ?? 'Jogador 2';
+      const res = roomManager.joinPublicRoom(
+        socket.id,
+        parsed.data.publicId,
+        playerName,
+        parsed.data.deck
+      );
+      if (!res.ok) {
+        emitActionError(socket.id, res.error, 'JOIN_PUBLIC_ROOM_FAILED');
         return;
       }
 
@@ -427,6 +572,12 @@ export function createVobacaServer(
           roomCode: res.room.roomCode,
           sessionToken: parsed.data.sessionToken,
           seat: res.seat,
+          isPublic: res.room.isPublic,
+          publicId: res.room.isPublic ? res.room.publicId : undefined,
+          roomName: res.room.roomName,
+          hostName: res.room.hostName,
+          tag: res.room.tag,
+          deckType: res.room.deckType,
         });
       } else {
         socket.emit('room_reconnected', {
@@ -480,12 +631,16 @@ export function createVobacaServer(
 
     socket.on('disconnect', () => {
       rateLimiter.clear(socket.id);
+      createRoomRateLimiter.clear(socket.id);
       roomManager.handleDisconnect(socket.id);
       scheduleStatsBroadcast();
     });
   });
 
-  const listen = (port: number, host = options.host ?? '0.0.0.0'): Promise<number> =>
+  const listen = (
+    port: number,
+    host = options.host ?? '0.0.0.0'
+  ): Promise<number> =>
     new Promise((resolve, reject) => {
       httpServer.once('error', reject);
       httpServer.listen(port, host, () => {
@@ -508,13 +663,26 @@ export function createVobacaServer(
         clearTimeout(statsBroadcastTimer);
         statsBroadcastTimer = null;
       }
+      if (roomsBroadcastTimer) {
+        clearTimeout(roomsBroadcastTimer);
+        roomsBroadcastTimer = null;
+      }
       roomManager.destroy();
       io.close(() => {
         httpServer.close(() => resolve());
       });
     });
 
-  return { app, httpServer, io, roomManager, getPublicStats, listen, close };
+  return {
+    app,
+    httpServer,
+    io,
+    roomManager,
+    getPublicStats,
+    getPublicRooms,
+    listen,
+    close,
+  };
 }
 
 // Direct entry point detection (works with `node dist-server/server/index.js` & `tsx watch server/index.ts`)

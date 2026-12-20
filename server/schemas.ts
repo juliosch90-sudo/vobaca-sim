@@ -1,5 +1,24 @@
 import { z } from 'zod';
 
+export const PUBLIC_ROOM_TAGS = [
+  'Casual',
+  'Só EN',
+  'EN + JP',
+  'Teste',
+] as const;
+
+export type PublicRoomTag = (typeof PUBLIC_ROOM_TAGS)[number];
+export type PublicRoomDeckType = 'preset' | 'custom';
+
+export interface PublicRoomSummary {
+  publicId: string;
+  roomName: string;
+  hostName: string;
+  tag: PublicRoomTag;
+  deckType: PublicRoomDeckType;
+  createdAt: string;
+}
+
 const deckEntrySchema = z.object({
   cardId: z.string().trim().min(1).max(64),
   count: z.number().int().min(1).max(40),
@@ -10,10 +29,22 @@ export const onlineDeckSchema = z.object({
   entries: z.array(deckEntrySchema).min(1).max(80),
 });
 
-export const createRoomSchema = z.object({
-  nickname: z.string().trim().min(1, 'Informe um apelido.').max(28),
-  deck: onlineDeckSchema,
-});
+export const createRoomSchema = z
+  .object({
+    nickname: z.string().max(120).optional(),
+    hostName: z.string().max(120).optional(),
+    isPublic: z.boolean().optional().default(false),
+    roomName: z.string().max(120).optional(),
+    tag: z.unknown().optional(),
+    deck: onlineDeckSchema,
+  })
+  .refine(
+    (data) => {
+      const rawName = data.hostName ?? data.nickname;
+      return typeof rawName === 'string' && rawName.trim().length > 0;
+    },
+    { message: 'Informe um apelido.' }
+  );
 
 export const joinRoomSchema = z.object({
   roomCode: z
@@ -21,9 +52,24 @@ export const joinRoomSchema = z.object({
     .trim()
     .toUpperCase()
     .regex(/^[A-Z0-9]{6}$/, 'O código da sala deve ter 6 caracteres.'),
-  nickname: z.string().trim().min(1, 'Informe um apelido.').max(28),
+  nickname: z.string().trim().min(1, 'Informe um apelido.').max(120),
   deck: onlineDeckSchema,
 });
+
+export const joinPublicRoomSchema = z
+  .object({
+    publicId: z.string().uuid('Identificador de mesa inválido.'),
+    playerName: z.string().max(120).optional(),
+    nickname: z.string().max(120).optional(),
+    deck: onlineDeckSchema,
+  })
+  .refine(
+    (data) => {
+      const rawName = data.playerName ?? data.nickname;
+      return typeof rawName === 'string' && rawName.trim().length > 0;
+    },
+    { message: 'Informe um apelido.' }
+  );
 
 export const reconnectRoomSchema = z.object({
   roomCode: z
@@ -42,6 +88,18 @@ export const cancelRoomSchema = z.object({
     .regex(/^[A-Z0-9]{6}$/),
   sessionToken: z.string().uuid(),
 });
+
+export const leaveRoomSchema = z
+  .object({
+    roomCode: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9]{6}$/)
+      .optional(),
+    sessionToken: z.string().uuid().optional(),
+  })
+  .optional();
 
 const promptResponseSchema = z.discriminatedUnion('type', [
   z.object({

@@ -9,10 +9,45 @@ import type {
   RoomStatePayload,
 } from '../../shared/types/game.js';
 
+export const PUBLIC_ROOM_TAGS = [
+  'Casual',
+  'Só EN',
+  'EN + JP',
+  'Teste',
+] as const;
+
+export type PublicRoomTag = (typeof PUBLIC_ROOM_TAGS)[number];
+export type PublicRoomDeckType = 'preset' | 'custom';
+
+export interface PublicRoomSummary {
+  publicId: string;
+  roomName: string;
+  hostName: string;
+  tag: PublicRoomTag;
+  deckType: PublicRoomDeckType;
+  createdAt: string;
+}
+
+export interface CreateRoomMetadata {
+  isPublic?: boolean;
+  roomName?: string;
+  tag?: PublicRoomTag;
+}
+
+export interface RoomCreatedEventPayload extends RoomCreatedPayload {
+  isPublic?: boolean;
+  publicId?: string;
+  roomName?: string;
+  hostName?: string;
+  tag?: PublicRoomTag;
+  deckType?: PublicRoomDeckType;
+}
+
 export interface PublicServerStats {
   connectedSockets: number;
   activeRooms: number;
   waitingRooms: number;
+  publicWaitingRooms?: number;
   playingRooms: number;
   playersInRooms: number;
   updatedAt: string;
@@ -27,7 +62,7 @@ export type OnlineConnectionStatus =
 
 export interface OnlineSocketHandlers {
   onStatusChange: (status: OnlineConnectionStatus) => void;
-  onRoomCreated: (payload: RoomCreatedPayload) => void;
+  onRoomCreated: (payload: RoomCreatedEventPayload) => void;
   onRoomCancelled: (payload: { roomCode: string }) => void;
   onRoomJoined: (payload: RoomJoinedPayload) => void;
   onRoomReconnected: (payload: { roomCode: string; seat: PlayerId }) => void;
@@ -39,7 +74,9 @@ class OnlineSocketClient {
   private socket: Socket | null = null;
   private handlers: OnlineSocketHandlers | null = null;
   private latestStats: PublicServerStats | null = null;
+  private latestRooms: PublicRoomSummary[] | null = null;
   private readonly statsListeners = new Set<(stats: PublicServerStats) => void>();
+  private readonly roomsListeners = new Set<(rooms: PublicRoomSummary[]) => void>();
 
   getServerUrl(): string {
     const envUrl = (import.meta.env.VITE_SERVER_URL as string | undefined)?.trim();
@@ -54,6 +91,16 @@ class OnlineSocketClient {
     }
     return () => {
       this.statsListeners.delete(listener);
+    };
+  }
+
+  subscribeRooms(listener: (rooms: PublicRoomSummary[]) => void): () => void {
+    this.roomsListeners.add(listener);
+    if (this.latestRooms) {
+      listener(this.latestRooms);
+    }
+    return () => {
+      this.roomsListeners.delete(listener);
     };
   }
 
@@ -97,7 +144,7 @@ class OnlineSocketClient {
       this.handlers?.onStatusChange('reconnecting');
     });
 
-    socket.on('room_created', (payload: RoomCreatedPayload) => {
+    socket.on('room_created', (payload: RoomCreatedEventPayload) => {
       this.handlers?.onRoomCreated(payload);
     });
 
@@ -129,6 +176,13 @@ class OnlineSocketClient {
       this.statsListeners.forEach((listener) => listener(payload));
     });
 
+    socket.on('rooms_updated', (payload: PublicRoomSummary[]) => {
+      if (Array.isArray(payload)) {
+        this.latestRooms = payload;
+        this.roomsListeners.forEach((listener) => listener(payload));
+      }
+    });
+
     this.socket = socket;
     return socket;
   }
@@ -137,8 +191,19 @@ class OnlineSocketClient {
     return Boolean(this.socket?.connected);
   }
 
-  emitCreateRoom(nickname: string, deck: OnlineDeckPayload): void {
-    this.socket?.emit('create_room', { nickname, deck });
+  emitCreateRoom(
+    nickname: string,
+    deck: OnlineDeckPayload,
+    meta?: CreateRoomMetadata
+  ): void {
+    this.socket?.emit('create_room', {
+      nickname,
+      hostName: nickname,
+      deck,
+      isPublic: meta?.isPublic ?? false,
+      roomName: meta?.roomName,
+      tag: meta?.tag,
+    });
   }
 
   emitCancelRoom(roomCode: string, sessionToken: string): void {
@@ -151,6 +216,19 @@ class OnlineSocketClient {
     deck: OnlineDeckPayload
   ): void {
     this.socket?.emit('join_room', { roomCode, nickname, deck });
+  }
+
+  emitJoinPublicRoom(
+    publicId: string,
+    playerName: string,
+    deck: OnlineDeckPayload
+  ): void {
+    this.socket?.emit('join_public_room', {
+      publicId,
+      playerName,
+      nickname: playerName,
+      deck,
+    });
   }
 
   emitReconnectRoom(roomCode: string, sessionToken: string): void {

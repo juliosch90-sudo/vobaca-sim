@@ -784,6 +784,7 @@ describe('Fase 2 — Servidor Online Autorizado, Fog of War, Zero Trust e Recone
       'connectedSockets',
       'playersInRooms',
       'playingRooms',
+      'publicWaitingRooms',
       'updatedAt',
       'waitingRooms',
     ];
@@ -805,6 +806,7 @@ describe('Fase 2 — Servidor Online Autorizado, Fog of War, Zero Trust e Recone
       expect(typeof body.connectedSockets).toBe('number');
       expect(typeof body.activeRooms).toBe('number');
       expect(typeof body.waitingRooms).toBe('number');
+      expect(typeof body.publicWaitingRooms).toBe('number');
       expect(typeof body.playingRooms).toBe('number');
       expect(typeof body.playersInRooms).toBe('number');
       expect(Number.isNaN(Date.parse(body.updatedAt))).toBe(false);

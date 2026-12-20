@@ -29,8 +29,10 @@ import type {
   PlayerId,
 } from '../../shared/types/game.js';
 import {
+  type CreateRoomMetadata,
   type OnlineConnectionStatus,
   onlineSocket,
+  type PublicRoomTag,
 } from '../services/onlineSocket';
 import { fetchCardCatalog } from '../services/cardCatalog';
 
@@ -149,6 +151,9 @@ interface GameStore {
   // Online Multiplayer State
   onlineStatus: OnlineConnectionStatus;
   onlineRoomCode: string | null;
+  onlineRoomIsPublic: boolean;
+  onlineRoomName: string | null;
+  onlineRoomTag: PublicRoomTag | null;
   onlineSeat: PlayerId | null;
   onlineSessionToken: string | null;
   onlineWaitingForOpponent: boolean;
@@ -156,9 +161,18 @@ interface GameStore {
   opponentDisconnectedUntil: number | null;
   connectOnlineServer: () => void;
   tryAutoReconnectOnline: () => void;
-  createOnlineRoom: (nickname: string, deckId?: string) => void;
+  createOnlineRoom: (
+    nickname: string,
+    deckId?: string,
+    meta?: CreateRoomMetadata
+  ) => void;
   cancelOnlineRoom: () => void;
   joinOnlineRoom: (roomCode: string, nickname: string, deckId?: string) => void;
+  joinPublicOnlineRoom: (
+    publicId: string,
+    nickname: string,
+    deckId?: string
+  ) => void;
   forfeitOnlineMatch: () => void;
   clearOnlineError: () => void;
 
@@ -381,6 +395,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
   // ==========================================================================
   onlineStatus: 'idle',
   onlineRoomCode: null,
+  onlineRoomIsPublic: false,
+  onlineRoomName: null,
+  onlineRoomTag: null,
   onlineSeat: null,
   onlineSessionToken: null,
   onlineWaitingForOpponent: false,
@@ -410,6 +427,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
         });
         set({
           onlineRoomCode: payload.roomCode,
+          onlineRoomIsPublic: payload.isPublic === true,
+          onlineRoomName: payload.roomName ?? null,
+          onlineRoomTag: payload.tag ?? null,
           onlineSessionToken: payload.sessionToken,
           onlineSeat: payload.seat,
           onlineWaitingForOpponent: true,
@@ -420,6 +440,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
         saveOnlineSession(null);
         set({
           onlineRoomCode: null,
+          onlineRoomIsPublic: false,
+          onlineRoomName: null,
+          onlineRoomTag: null,
           onlineSessionToken: null,
           onlineSeat: null,
           onlineWaitingForOpponent: false,
@@ -499,7 +522,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     get().connectOnlineServer();
   },
 
-  createOnlineRoom: (nickname, deckId) => {
+  createOnlineRoom: (nickname, deckId, meta) => {
     const state = get();
     const deck =
       state.decks.find((d) => d.id === (deckId ?? state.selectedP1DeckId)) ??
@@ -514,10 +537,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
     state.connectOnlineServer();
 
     const send = () =>
-      onlineSocket.emitCreateRoom(nickname.trim() || 'Jogador', {
-        name: deck.name,
-        entries: deck.entries,
-      });
+      onlineSocket.emitCreateRoom(
+        nickname.trim() || 'Jogador 1',
+        {
+          name: deck.name,
+          entries: deck.entries,
+        },
+        meta
+      );
 
     if (onlineSocket.isConnected()) {
       send();
@@ -543,6 +570,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     saveOnlineSession(null);
     set({
       onlineRoomCode: null,
+      onlineRoomIsPublic: false,
+      onlineRoomName: null,
+      onlineRoomTag: null,
       onlineSessionToken: null,
       onlineSeat: null,
       onlineWaitingForOpponent: false,
@@ -571,6 +601,42 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     const send = () =>
       onlineSocket.emitJoinRoom(cleaned, nickname.trim() || 'Jogador', {
+        name: deck.name,
+        entries: deck.entries,
+      });
+
+    if (onlineSocket.isConnected()) {
+      send();
+    } else {
+      window.setTimeout(() => {
+        if (onlineSocket.isConnected()) {
+          send();
+        } else {
+          set({
+            onlineError:
+              'Servidor Online inacessível. Inicie o backend com "npm run dev:full" ou "npm start".',
+          });
+        }
+      }, 900);
+    }
+  },
+
+  joinPublicOnlineRoom: (publicId, nickname, deckId) => {
+    const state = get();
+    const deck =
+      state.decks.find((d) => d.id === (deckId ?? state.selectedP1DeckId)) ??
+      PREBUILT_DECKS[0];
+    const val = validateDeck(deck.entries, state.cardMap);
+    if (!val.isValid) {
+      set({ onlineError: `Deck inválido: ${val.errors[0]}` });
+      return;
+    }
+
+    set({ onlineError: null });
+    state.connectOnlineServer();
+
+    const send = () =>
+      onlineSocket.emitJoinPublicRoom(publicId, nickname.trim() || 'Jogador', {
         name: deck.name,
         entries: deck.entries,
       });
