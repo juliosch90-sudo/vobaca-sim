@@ -1,5 +1,5 @@
 import { useEffect, type ComponentType, type SVGProps } from 'react';
-import { BgmControl } from './components/BgmControl';
+import { BgmControl, BgmPanelHost } from './components/BgmControl';
 import { CardZoomModal } from './components/CardZoomModal';
 import { CourtBoardView } from './components/CourtBoardView';
 import { DatabaseView } from './components/DatabaseView';
@@ -191,6 +191,9 @@ export function App() {
           </>
         )}
       </main>
+
+      {/* Persistent Lobby BGM Popover & Visible Mini-Dock (supports smooth 600ms court fade-out) */}
+      <BgmPanelHost />
 
       {/* Global Centered Enlarged Card Zoom Modal */}
       <CardZoomModal />

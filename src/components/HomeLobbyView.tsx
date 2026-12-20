@@ -19,7 +19,7 @@ import {
 } from '../hooks/useServerStats';
 import type { PublicServerStats } from '../services/onlineSocket';
 import { useGameStore } from '../store/useGameStore';
-import { bgmEngine } from '../utils/bgmEngine';
+import { bgmEngine, DEFAULT_YOUTUBE_PRESET } from '../utils/bgmEngine';
 import { detectSchoolThemeFromDeck } from '../utils/schoolThemes';
 import {
   AlertTriangleIcon,
@@ -543,7 +543,9 @@ export function HomeLobbyView() {
   const bgmShortcutLabel =
     bgm.enabled && bgm.playing
       ? bgm.sourceMode === 'youtube'
-        ? 'Trilha: YouTube'
+        ? bgm.isDefaultPreset
+          ? `Trilha: ${DEFAULT_YOUTUBE_PRESET.title}`
+          : 'Trilha: YouTube'
         : `Trilha: ${bgm.localFileName ? bgm.localFileName.slice(0, 16) : 'Ativa'}`
       : 'Trilha do Lobby';
 

@@ -1,5 +1,13 @@
 export type BgmSourceMode = 'youtube' | 'local';
 
+export const DEFAULT_YOUTUBE_PRESET = {
+  videoId: 'gv26-YtUKik',
+  url: 'https://www.youtube.com/watch?v=gv26-YtUKik',
+  title: 'Arena Instrumental (Free)',
+  subtitle: 'Haikyu!! Inspired — FATAL SOUNDS',
+  creditText: 'Música por FATAL SOUNDS (Z ANIME X) · YouTube',
+} as const;
+
 export interface BgmSnapshot {
   enabled: boolean;
   playing: boolean;
@@ -7,12 +15,14 @@ export interface BgmSnapshot {
   sourceMode: BgmSourceMode;
   youtubeUrlOrId: string;
   youtubeVideoId: string | null;
+  isDefaultPreset: boolean;
   localFileName: string | null;
   hasLocalFile: boolean;
   usingDefaultFallback: boolean;
   inLobby: boolean;
   panelOpen: boolean;
   awaitingGesture: boolean;
+  ytError: string | null;
   statusMessage: string | null;
 }
 
@@ -39,6 +49,10 @@ interface StoredLocalTrack {
   blob: Blob;
 }
 
+/**
+ * Extracts strictly the 11-character YouTube video ID and strips any radio/playlist
+ * parameters (list=RD..., start_radio=1, etc.) so playback stays locked to the single track.
+ */
 export function extractYouTubeVideoId(input: string): string | null {
   const trimmed = input.trim();
   if (!trimmed) return null;
@@ -85,11 +99,19 @@ function loadPersisted(): PersistedBgmSettings {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const p = JSON.parse(raw) as Partial<PersistedBgmSettings>;
+      const rawYt =
+        typeof p.youtubeUrlOrId === 'string' && p.youtubeUrlOrId.trim().length > 0
+          ? p.youtubeUrlOrId
+          : DEFAULT_YOUTUBE_PRESET.url;
+      const hasSavedLocal =
+        typeof p.localFileName === 'string' && p.localFileName.length > 0;
+      const sourceMode: BgmSourceMode =
+        p.sourceMode === 'local' && hasSavedLocal ? 'local' : 'youtube';
       return {
         enabled: p.enabled === true,
         volume: clampVolume(typeof p.volume === 'number' ? p.volume : DEFAULT_VOLUME),
-        sourceMode: p.sourceMode === 'youtube' ? 'youtube' : 'local',
-        youtubeUrlOrId: typeof p.youtubeUrlOrId === 'string' ? p.youtubeUrlOrId : '',
+        sourceMode,
+        youtubeUrlOrId: rawYt,
         localFileName: typeof p.localFileName === 'string' ? p.localFileName : null,
         usingDefaultFallback: p.usingDefaultFallback === true,
       };
@@ -100,8 +122,8 @@ function loadPersisted(): PersistedBgmSettings {
   return {
     enabled: false,
     volume: DEFAULT_VOLUME,
-    sourceMode: 'local',
-    youtubeUrlOrId: '',
+    sourceMode: 'youtube',
+    youtubeUrlOrId: DEFAULT_YOUTUBE_PRESET.url,
     localFileName: null,
     usingDefaultFallback: false,
   };
@@ -200,19 +222,22 @@ class LobbyBgmEngine {
 
   constructor() {
     const p = loadPersisted();
+    const videoId = extractYouTubeVideoId(p.youtubeUrlOrId);
     this.snapshot = {
       enabled: p.enabled,
       playing: false,
       volume: p.volume,
       sourceMode: p.sourceMode,
       youtubeUrlOrId: p.youtubeUrlOrId,
-      youtubeVideoId: extractYouTubeVideoId(p.youtubeUrlOrId),
+      youtubeVideoId: videoId,
+      isDefaultPreset: videoId === DEFAULT_YOUTUBE_PRESET.videoId,
       localFileName: p.localFileName,
       hasLocalFile: false,
       usingDefaultFallback: p.usingDefaultFallback,
       inLobby: true,
       panelOpen: false,
-      awaitingGesture: false,
+      awaitingGesture: p.enabled,
+      ytError: null,
       statusMessage: null,
     };
   }
@@ -222,6 +247,7 @@ class LobbyBgmEngine {
     this.initialized = true;
 
     const onGesture = () => {
+      if (this.hasGesture) return;
       this.hasGesture = true;
       if (
         this.snapshot.awaitingGesture &&
@@ -268,12 +294,23 @@ class LobbyBgmEngine {
 
   public getSnapshot = (): BgmSnapshot => this.snapshot;
 
+  public hasUserGesture(): boolean {
+    return this.hasGesture;
+  }
+
+  public markUserGesture(): void {
+    this.hasGesture = true;
+  }
+
   private emit(): void {
     for (const l of this.listeners) l();
   }
 
   private update(patch: Partial<BgmSnapshot>, persist = false): void {
-    this.snapshot = { ...this.snapshot, ...patch };
+    const next = { ...this.snapshot, ...patch };
+    next.isDefaultPreset =
+      next.youtubeVideoId === DEFAULT_YOUTUBE_PRESET.videoId;
+    this.snapshot = next;
     if (persist) {
       savePersisted({
         enabled: this.snapshot.enabled,
@@ -306,13 +343,16 @@ class LobbyBgmEngine {
       });
       el.addEventListener('error', () => {
         if (this.snapshot.usingDefaultFallback) {
-          this.update({
-            playing: false,
-            enabled: false,
-            usingDefaultFallback: false,
-            statusMessage:
-              'Nenhum arquivo encontrado em /audio/lobby-bgm.mp3. Envie um arquivo local (.mp3/.ogg/.wav) ou use a Rádio YouTube.',
-          }, true);
+          this.update(
+            {
+              playing: false,
+              enabled: false,
+              usingDefaultFallback: false,
+              statusMessage:
+                'Nenhum arquivo encontrado em /audio/lobby-bgm.mp3. Envie um arquivo local (.mp3/.ogg/.wav) ou use o preset YouTube.',
+            },
+            true
+          );
         }
       });
       this.audioEl = el;
@@ -389,18 +429,33 @@ class LobbyBgmEngine {
         this.snapshot.enabled &&
         this.snapshot.inLobby &&
         this.snapshot.sourceMode === 'youtube' &&
-        this.snapshot.youtubeVideoId
+        this.snapshot.youtubeVideoId &&
+        this.hasGesture
       ) {
+        this.fadeAudioVolume(0, this.snapshot.volume, FADE_DURATION_MS);
         bridge.play();
-        this.update({ playing: true, awaitingGesture: false });
+        this.update({ playing: true, awaitingGesture: false, ytError: null });
       }
     }
   }
 
   public notifyYouTubePlaying(isPlaying: boolean): void {
     if (this.snapshot.sourceMode === 'youtube') {
-      this.update({ playing: isPlaying });
+      this.update({
+        playing: isPlaying,
+        awaitingGesture: isPlaying ? false : this.snapshot.awaitingGesture,
+        ytError: isPlaying ? null : this.snapshot.ytError,
+      });
     }
+  }
+
+  public notifyYouTubeError(message: string): void {
+    this.clearFade();
+    this.update({
+      playing: false,
+      ytError: message,
+      statusMessage: null,
+    });
   }
 
   public setPanelOpen(open: boolean): void {
@@ -410,15 +465,20 @@ class LobbyBgmEngine {
   }
 
   public togglePanel(): void {
+    this.hasGesture = true;
     this.update({ panelOpen: !this.snapshot.panelOpen });
   }
 
   public setSourceMode(mode: BgmSourceMode): void {
+    this.hasGesture = true;
     if (this.snapshot.sourceMode === mode) return;
     this.stopCurrentPlaybackImmediate();
-    this.update({ sourceMode: mode, playing: false, statusMessage: null }, true);
+    this.update(
+      { sourceMode: mode, playing: false, ytError: null, statusMessage: null },
+      true
+    );
     if (this.snapshot.enabled && this.snapshot.inLobby) {
-      void this.startActiveSource(false);
+      void this.startActiveSource(true);
     }
   }
 
@@ -435,7 +495,7 @@ class LobbyBgmEngine {
     await idbSaveTrack({ name: file.name, type: file.type, blob: file });
     this.stopCurrentPlaybackImmediate();
     this.attachLocalBlob(file, file.name, true);
-    this.update({ sourceMode: 'local', enabled: true }, true);
+    this.update({ sourceMode: 'local', enabled: true, ytError: null }, true);
     if (this.snapshot.inLobby) {
       await this.startActiveSource(true);
     }
@@ -478,6 +538,7 @@ class LobbyBgmEngine {
         usingDefaultFallback: true,
         localFileName: 'lobby-bgm.mp3 (padrão)',
         enabled: true,
+        ytError: null,
         statusMessage: null,
       },
       true
@@ -493,6 +554,7 @@ class LobbyBgmEngine {
       {
         youtubeUrlOrId: raw,
         youtubeVideoId: id,
+        ytError: null,
         statusMessage:
           raw.trim().length > 0 && !id
             ? 'Link ou ID do YouTube inválido. Cole uma URL completa ou o ID de 11 caracteres.'
@@ -501,6 +563,24 @@ class LobbyBgmEngine {
       true
     );
     return id !== null;
+  }
+
+  public resetToDefaultPreset(autoPlay = false): void {
+    this.hasGesture = true;
+    if (autoPlay) {
+      this.activateYouTubeTrack(DEFAULT_YOUTUBE_PRESET.url);
+    } else {
+      this.update(
+        {
+          sourceMode: 'youtube',
+          youtubeUrlOrId: DEFAULT_YOUTUBE_PRESET.url,
+          youtubeVideoId: DEFAULT_YOUTUBE_PRESET.videoId,
+          ytError: null,
+          statusMessage: null,
+        },
+        true
+      );
+    }
   }
 
   public activateYouTubeTrack(raw?: string): void {
@@ -512,26 +592,29 @@ class LobbyBgmEngine {
         youtubeUrlOrId: input,
         youtubeVideoId: null,
         statusMessage:
-          'Cole uma URL válida do YouTube ou um ID de 11 caracteres para iniciar a rádio.',
+          'Cole uma URL válida do YouTube ou um ID de 11 caracteres para tocar.',
       });
       return;
     }
+    // Always normalize to clean single-track URL (never keep list=RD... / start_radio=1)
+    const cleanUrl = `https://www.youtube.com/watch?v=${id}`;
     if (this.audioEl && !this.audioEl.paused) {
       this.audioEl.pause();
     }
     this.update(
       {
         sourceMode: 'youtube',
-        youtubeUrlOrId: input,
+        youtubeUrlOrId: cleanUrl,
         youtubeVideoId: id,
         enabled: true,
         awaitingGesture: false,
+        ytError: null,
         statusMessage: null,
       },
       true
     );
     if (this.snapshot.inLobby && this.ytBridge) {
-      this.ytBridge.setVolumePercent(Math.round(this.snapshot.volume * 100));
+      this.fadeAudioVolume(0, this.snapshot.volume, FADE_DURATION_MS);
       this.ytBridge.play();
       this.update({ playing: true });
     }
@@ -543,19 +626,21 @@ class LobbyBgmEngine {
       this.fadeOutAndPause(true);
       return;
     }
-    const canPlayLocal =
-      this.snapshot.sourceMode === 'local' &&
-      (this.snapshot.hasLocalFile || this.snapshot.usingDefaultFallback);
-    const canPlayYt =
-      this.snapshot.sourceMode === 'youtube' && Boolean(this.snapshot.youtubeVideoId);
 
-    if (!canPlayLocal && !canPlayYt) {
+    if (this.snapshot.sourceMode === 'youtube') {
+      const targetId =
+        this.snapshot.youtubeVideoId ?? DEFAULT_YOUTUBE_PRESET.videoId;
+      this.activateYouTubeTrack(targetId);
+      return;
+    }
+
+    const canPlayLocal =
+      this.snapshot.hasLocalFile || this.snapshot.usingDefaultFallback;
+    if (!canPlayLocal) {
       this.update({
         panelOpen: true,
         statusMessage:
-          this.snapshot.sourceMode === 'youtube'
-            ? 'Cole um link do YouTube para ligar a música do Lobby.'
-            : 'Selecione um arquivo local (.mp3/.ogg/.wav) ou use a Rádio YouTube.',
+          'Selecione um arquivo local (.mp3/.ogg/.wav) ou volte para o preset YouTube.',
       });
       return;
     }
@@ -568,14 +653,21 @@ class LobbyBgmEngine {
 
   public setInLobby(inLobby: boolean): void {
     if (this.snapshot.inLobby === inLobby) return;
-    this.update({ inLobby });
+    this.update({
+      inLobby,
+      panelOpen: inLobby ? this.snapshot.panelOpen : false,
+    });
 
     if (!inLobby) {
-      // Entering the court: smooth ~600ms fade-out without changing persisted `enabled`
+      // Entering the court: smooth ~600ms fade-out before pausing without changing persisted `enabled`
       this.fadeOutAndPause(false);
     } else if (this.snapshot.enabled) {
-      // Returned to Lobby: smoothly resume if user had BGM enabled
-      void this.startActiveSource(true);
+      // Returned to Lobby: smoothly resume with fade-in if user had BGM enabled
+      if (this.hasGesture) {
+        void this.startActiveSource(true);
+      } else {
+        this.update({ awaitingGesture: true });
+      }
     }
   }
 
@@ -596,7 +688,8 @@ class LobbyBgmEngine {
     }
     const hasActiveAudio =
       (this.audioEl && !this.audioEl.paused) ||
-      (this.snapshot.sourceMode === 'youtube' && this.snapshot.playing);
+      (this.snapshot.sourceMode === 'youtube' &&
+        (this.snapshot.playing || this.ytBridge !== null));
 
     if (!hasActiveAudio) {
       this.update({ playing: false });
@@ -618,6 +711,10 @@ class LobbyBgmEngine {
 
   private async startActiveSource(fadeIn: boolean): Promise<void> {
     if (!this.snapshot.enabled || !this.snapshot.inLobby) return;
+    if (!this.hasGesture) {
+      this.update({ awaitingGesture: true });
+      return;
+    }
 
     if (this.snapshot.sourceMode === 'youtube') {
       if (!this.snapshot.youtubeVideoId) return;
@@ -630,7 +727,7 @@ class LobbyBgmEngine {
           this.ytBridge.setVolumePercent(Math.round(this.snapshot.volume * 100));
           this.ytBridge.play();
         }
-        this.update({ playing: true, awaitingGesture: false });
+        this.update({ playing: true, awaitingGesture: false, ytError: null });
       }
       return;
     }
