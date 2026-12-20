@@ -112,6 +112,7 @@ interface ZoneStackSlotProps {
   stack: CardInstance[];
   isTarget: boolean;
   isActiveThisPhase?: boolean;
+  awaitingNewCard?: boolean;
   playerName: string;
   theme: SchoolTheme;
   compact?: boolean;
@@ -126,6 +127,7 @@ function ZoneStackSlot({
   stack,
   isTarget,
   isActiveThisPhase = false,
+  awaitingNewCard = false,
   playerName,
   theme,
   compact = false,
@@ -213,13 +215,30 @@ function ZoneStackSlot({
             <img
               src={top.card.localImage}
               alt={top.card.name}
-              className={`relative rounded border object-cover shadow-lg ${
-                isActiveThisPhase ? 'border-violet-400' : 'border-slate-500/80'
+              className={`relative rounded border object-cover shadow-lg transition ${
+                isActiveThisPhase
+                  ? 'border-violet-400'
+                  : awaitingNewCard
+                    ? 'border-slate-600/70 opacity-60'
+                    : 'border-slate-500/80'
               } ${compact ? 'h-[66px] w-[47px]' : 'h-[78px] w-[56px]'}`}
             />
+            {awaitingNewCard && (
+              <span
+                data-testid={`previous-rally-badge-${zoneKey}`}
+                title="Personagem de rally anterior — vira Guts ao jogar uma nova carta nesta fase"
+                className="font-display pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 bg-slate-950/90 py-0.5 text-center text-[8px] font-extrabold uppercase tracking-wider text-amber-300 ring-1 ring-amber-400/50"
+              >
+                RALLY ANT.
+              </span>
+            )}
           </div>
 
-          <div className="font-display mt-1 rounded bg-slate-950/90 px-1.5 py-0.5 text-[10px] font-extrabold leading-none tracking-wider text-orange-300 ring-1 ring-white/10">
+          <div
+            className={`font-display mt-1 rounded bg-slate-950/90 px-1.5 py-0.5 text-[10px] font-extrabold leading-none tracking-wider ring-1 ring-white/10 ${
+              awaitingNewCard ? 'text-slate-400' : 'text-orange-300'
+            }`}
+          >
             {getZoneStatLabel(zoneKey, top.card)}
           </div>
         </div>
@@ -247,6 +266,7 @@ interface CourtHalfProps {
   theme: SchoolTheme;
   isTop: boolean;
   isActivePlayer: boolean;
+  playedCharacterThisPhase: boolean;
   phase: RallyPhase;
   activeBlockSlots: number[];
   onHoverCard: (card: Card | null) => void;
@@ -259,6 +279,7 @@ function CourtHalf({
   theme,
   isTop,
   isActivePlayer,
+  playedCharacterThisPhase,
   phase,
   activeBlockSlots,
   onHoverCard,
@@ -462,20 +483,24 @@ function CourtHalf({
           {isTop && blockCluster}
 
           <div className="grid grid-cols-4 gap-1.5">
-            {mainZones.map((z) => (
-              <ZoneStackSlot
-                key={z.key}
-                label={z.label}
-                zoneKey={z.key}
-                stack={player.court[z.key]}
-                isTarget={isPhaseTarget(z.key)}
-                playerName={player.name}
-                theme={theme}
-                onHoverCard={onHoverCard}
-                onZoomCard={onZoomCard}
-                onOpenPile={onOpenPile}
-              />
-            ))}
+            {mainZones.map((z) => {
+              const target = isPhaseTarget(z.key);
+              return (
+                <ZoneStackSlot
+                  key={z.key}
+                  label={z.label}
+                  zoneKey={z.key}
+                  stack={player.court[z.key]}
+                  isTarget={target}
+                  awaitingNewCard={target && !playedCharacterThisPhase}
+                  playerName={player.name}
+                  theme={theme}
+                  onHoverCard={onHoverCard}
+                  onZoomCard={onZoomCard}
+                  onOpenPile={onOpenPile}
+                />
+              );
+            })}
           </div>
 
           {!isTop && blockCluster}
@@ -1240,6 +1265,10 @@ export function CourtBoardView() {
               isActivePlayer={
                 game.activePlayer === topPlayerId && game.phase !== 'MULLIGAN'
               }
+              playedCharacterThisPhase={
+                game.activePlayer === topPlayerId &&
+                game.playedCharacterThisPhase
+              }
               phase={game.phase}
               activeBlockSlots={
                 game.activePlayer === topPlayerId
@@ -1419,18 +1448,29 @@ export function CourtBoardView() {
                       </strong>
                       {' · '}
                       <span className="text-slate-300">
-                        {game.phase === 'SERVE' &&
-                          'Jogue um Character na área de Saque e envie o saque.'}
-                        {game.phase === 'DEFENSE_CHOICE' &&
-                          `Escolha RECEBER (compra 1 carta) ou BLOQUEAR (pula compra, precisa BLK ≥ ${powers.incomingOffense}).`}
-                        {game.phase === 'RECEIVE' &&
-                          `Jogue um Character para igualar Recepção ≥ ${powers.incomingOffense} (use Eventos/habilidades se precisar).`}
-                        {game.phase === 'TOSS' &&
-                          'Jogue um Levantador com nome diferente do Recebedor.'}
-                        {game.phase === 'ATTACK' &&
-                          'Jogue um Atacante com nome diferente do Levantador.'}
-                        {game.phase === 'BLOCK' &&
-                          `Jogue até ${powers.maxBlockersAllowed} Bloqueador(es) de nomes distintos para igualar BLK ≥ ${powers.incomingOffense}.`}
+                        {!powers.canConfirmPhase &&
+                        game.phase !== 'DEFENSE_CHOICE' &&
+                        !hasAnyLegalPlay(game, game.activePlayer) ? (
+                          <span className="font-semibold text-rose-300">
+                            Sem carta jogável nesta fase — clique em Passar /
+                            Conceder Ponto.
+                          </span>
+                        ) : (
+                          <>
+                            {game.phase === 'SERVE' &&
+                              'Jogue um Character na área de Saque e envie o saque.'}
+                            {game.phase === 'DEFENSE_CHOICE' &&
+                              `Escolha RECEBER (compra 1 carta) ou BLOQUEAR (pula compra, precisa BLK ≥ ${powers.incomingOffense}).`}
+                            {game.phase === 'RECEIVE' &&
+                              `Jogue um Character para igualar Recepção ≥ ${powers.incomingOffense} (use Eventos/habilidades se precisar).`}
+                            {game.phase === 'TOSS' &&
+                              'Jogue um Levantador com nome diferente do Recebedor.'}
+                            {game.phase === 'ATTACK' &&
+                              'Jogue um Atacante com nome diferente do Levantador.'}
+                            {game.phase === 'BLOCK' &&
+                              `Jogue até ${powers.maxBlockersAllowed} Bloqueador(es) de nomes distintos para igualar BLK ≥ ${powers.incomingOffense}.`}
+                          </>
+                        )}
                       </span>
                     </span>
                   )}
@@ -1517,6 +1557,10 @@ export function CourtBoardView() {
               isActivePlayer={
                 game.activePlayer === bottomPlayerId &&
                 game.phase !== 'MULLIGAN'
+              }
+              playedCharacterThisPhase={
+                game.activePlayer === bottomPlayerId &&
+                game.playedCharacterThisPhase
               }
               phase={game.phase}
               activeBlockSlots={

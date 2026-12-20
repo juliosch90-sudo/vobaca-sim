@@ -479,6 +479,17 @@ export type EffectAction =
       actions: EffectAction[];
     }
   | {
+      type: 'IF_ALL_CHARS_SCHOOL';
+      school: string;
+      actions: EffectAction[];
+    }
+  | {
+      type: 'IF_ZONE_CHAR_NAME';
+      zones: GutsZoneKey[];
+      names: string[];
+      actions: EffectAction[];
+    }
+  | {
       type: 'MILL_AND_ADD_ONE';
       count: number;
       filter: CardFilterSpec;

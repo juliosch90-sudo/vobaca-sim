@@ -313,6 +313,24 @@ export function translateAnnotation(noteJa) {
       if (line.includes('ターン1')) {
         return '[Once per Turn]: You can use this skill only once per turn.';
       }
+      if (line.includes('[=アタックフェイズ][=手札]')) {
+        return '[Attack Phase] [Hand]: While this card is in your hand during your Attack Phase, you can use this skill with the same timing as an Event card.';
+      }
+      if (line.includes('[=レシーブフェイズ][=手札]')) {
+        return '[Receive Phase] [Hand]: While this card is in your hand during your Receive Phase, you can use this skill with the same timing as an Event card.';
+      }
+      if (line.includes('[=ドローフェイズ][=手札]')) {
+        return '[Draw Phase] [Hand]: While this card is in your hand during your Draw Phase, you can use this skill with the same timing as an Event card.';
+      }
+      if (line.includes('〔A〕：')) {
+        return '[A]: You cannot use this skill unless you perform A.';
+      }
+      if (line.includes('〈パラメータ〉')) {
+        return 'Parameter: General term for Serve Point, Block Point, Receive Point, Set Point, and Attack Point.';
+      }
+      if (line.includes('ドロップする…')) {
+        return 'Drop: Put the specified number of specified cards into your Drop Area.';
+      }
       if (line.includes('レシーブキャラ') || line.includes('アタックキャラ')) {
         return line
           .replace(/\[=([^\]]+)\]/g, '[$1]')

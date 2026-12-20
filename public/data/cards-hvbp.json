@@ -506,7 +506,7 @@
     },
     "skillText": "[Enter] [Attack Area]\nYou may discard 1 card from your hand to use this skill. This character gets +2 Attack Point.",
     "skillJa": "[=登場][=アタックエリア]\n自分の手札からカード1枚をドロップすれば使える。このキャラのアタックポイントに+2する。",
-    "annotation": "ドロップする…指定されたカードを指定された枚数ドロップエリアに置く。",
+    "annotation": "Drop: Put the specified number of specified cards into your Drop Area.",
     "noteJa": "ドロップする…指定されたカードを指定された枚数ドロップエリアに置く。",
     "illustrator": "ako",
     "imageUrl": "https://www.takaratomy.co.jp/products/haikyuvobacabreak/cardlist/card/HVBP2-001-P.webp",

@@ -2580,6 +2580,41 @@ export function processActionQueue(
       continue;
     }
 
+    if (action.type === 'IF_ALL_CHARS_SCHOOL') {
+      if (allCourtCharactersMatchSchool(player.court, action.school)) {
+        const followUps: QueuedEffectItem[] = action.actions.map((sub) => ({
+          id: nextEffectId('if_allsc'),
+          playerId,
+          sourceCard,
+          sourceZone,
+          trigger: head.trigger,
+          action: sub,
+        }));
+        state = { ...state, actionQueue: [...followUps, ...state.actionQueue] };
+      }
+      continue;
+    }
+
+    if (action.type === 'IF_ZONE_CHAR_NAME') {
+      const targetNames = action.names.map((n) => n.toLowerCase());
+      const matched = action.zones.some((z) => {
+        const top = topCardOf(getStack(player.court, z));
+        return top !== null && targetNames.includes(getEffectiveCardName(top).toLowerCase());
+      });
+      if (matched) {
+        const followUps: QueuedEffectItem[] = action.actions.map((sub) => ({
+          id: nextEffectId('if_zname'),
+          playerId,
+          sourceCard,
+          sourceZone,
+          trigger: head.trigger,
+          action: sub,
+        }));
+        state = { ...state, actionQueue: [...followUps, ...state.actionQueue] };
+      }
+      continue;
+    }
+
     if (action.type === 'MILL_AND_ADD_ONE') {
       const milled = player.deck.slice(0, action.count);
       const restDeck = player.deck.slice(milled.length);

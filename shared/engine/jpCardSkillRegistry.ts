@@ -1385,20 +1385,26 @@ export function parseJpRegisteredCardSkill(
         actions: [
           { type: 'DRAW_CARDS', count: 1 },
           {
-            type: 'CHOOSE_OPTION',
-            promptTitle: `${card.name} — +1 Parâmetro (Pseudo-Youth)`,
-            promptDescription:
-              'Se todos os seus personagens forem Pseudo-Youth: +1 em 1 parâmetro (e +1 compra com 8+ Eventos).',
-            options: paramOptions(card, 1),
-          },
-          {
-            type: 'IF_EVENT_COUNT_ACTIONS',
-            minCount: 8,
-            actions: [{ type: 'DRAW_CARDS', count: 1 }],
+            type: 'IF_ALL_CHARS_SCHOOL',
+            school: 'Pseudo-Youth',
+            actions: [
+              {
+                type: 'CHOOSE_OPTION',
+                promptTitle: `${card.name} — +1 Parâmetro (Pseudo-Youth)`,
+                promptDescription:
+                  'Todos os seus personagens são Pseudo-Youth: +1 em 1 parâmetro (e +1 compra se 8+ Eventos).',
+                options: paramOptions(card, 1),
+              },
+              {
+                type: 'IF_EVENT_COUNT_ACTIONS',
+                minCount: 8,
+                actions: [{ type: 'DRAW_CARDS', count: 1 }],
+              },
+            ],
           },
         ],
         hasUnmappedLogic: false,
-        summary: '1x/turno: Compra 1 + (+1 param Pseudo-Youth) + (8+ Ev: Compra 1)',
+        summary: '1x/turno: Compra 1 + (All Pseudo-Youth: +1 param + se 8+ Ev, Compra 1)',
       };
 
     case 'HV-P03-082': // Event [Receive] Let's Take It Easy, Hyakuzawa!!
@@ -1476,21 +1482,28 @@ export function parseJpRegisteredCardSkill(
             note: card.name,
           },
           {
-            type: 'CHOOSE_OPTION',
-            promptTitle: `${card.name} — Pagar 3 Guts do Ataque (Hoshiumi)?`,
-            promptDescription:
-              'Se o atacante for "Korai Hoshiumi", pague 3 Guts do Ataque para +2 ATK extra.',
-            options: [
+            type: 'IF_ZONE_CHAR_NAME',
+            zones: ['attack'],
+            names: ['Korai Hoshiumi'],
+            actions: [
               {
-                id: 'bam_hoshiumi',
-                label: 'Pagar 3 Guts do Ataque (+2 ATK extra)',
-                requiresGuts: { count: 3, zones: ['attack'] },
-                actions: [
-                  { type: 'PAY_GUTS', count: 3, zones: ['attack'] },
-                  { type: 'MODIFY_POWER', stat: 'attack', amount: 2, note: card.name },
+                type: 'CHOOSE_OPTION',
+                promptTitle: `${card.name} — Pagar 3 Guts do Ataque (Hoshiumi)?`,
+                promptDescription:
+                  'Atacante "Korai Hoshiumi": pague 3 Guts do Ataque para +2 ATK extra.',
+                options: [
+                  {
+                    id: 'bam_hoshiumi',
+                    label: 'Pagar 3 Guts do Ataque (+2 ATK extra)',
+                    requiresGuts: { count: 3, zones: ['attack'] },
+                    actions: [
+                      { type: 'PAY_GUTS', count: 3, zones: ['attack'] },
+                      { type: 'MODIFY_POWER', stat: 'attack', amount: 2, note: card.name },
+                    ],
+                  },
+                  { id: 'skip', label: 'Não ativar', actions: [] },
                 ],
               },
-              { id: 'skip', label: 'Não ativar', actions: [] },
             ],
           },
         ],
@@ -1545,31 +1558,38 @@ export function parseJpRegisteredCardSkill(
           { type: 'DRAW_CARDS', count: 1 },
           { type: 'MODIFY_POWER', stat: 'attack', amount: 1, note: card.name },
           {
-            type: 'CHOOSE_OPTION',
-            promptTitle: `${card.name} — Pagar 6 Guts da quadra (Kageyama)?`,
-            promptDescription:
-              'Se o personagem for "Tobio Kageyama", pague 6 Guts totais da quadra para +2 em 1 parâmetro.',
-            options: [
+            type: 'IF_ZONE_CHAR_NAME',
+            zones: ['attack', 'receive', 'toss', 'serve', 'block0', 'block1', 'block2'],
+            names: ['Tobio Kageyama'],
+            actions: [
               {
-                id: 'kageyama_6_guts',
-                label: 'Pagar 6 Guts totais (+2 Parâmetro)',
-                requiresTotalCourtGuts: 6,
-                actions: [
-                  { type: 'PAY_GUTS_TOTAL_COURT', totalCount: 6 },
+                type: 'CHOOSE_OPTION',
+                promptTitle: `${card.name} — Pagar 6 Guts da quadra (Kageyama)?`,
+                promptDescription:
+                  'Personagem "Tobio Kageyama" em quadra: pague 6 Guts totais da quadra para +2 em 1 parâmetro.',
+                options: [
                   {
-                    type: 'CHOOSE_OPTION',
-                    promptTitle: `${card.name} — Escolher Parâmetro (+2)`,
-                    promptDescription: 'Escolha qual parâmetro recebe +2:',
-                    options: paramOptions(card, 2),
+                    id: 'kageyama_6_guts',
+                    label: 'Pagar 6 Guts totais (+2 Parâmetro)',
+                    requiresTotalCourtGuts: 6,
+                    actions: [
+                      { type: 'PAY_GUTS_TOTAL_COURT', totalCount: 6 },
+                      {
+                        type: 'CHOOSE_OPTION',
+                        promptTitle: `${card.name} — Escolher Parâmetro (+2)`,
+                        promptDescription: 'Escolha qual parâmetro recebe +2:',
+                        options: paramOptions(card, 2),
+                      },
+                    ],
                   },
+                  { id: 'skip', label: 'Não ativar', actions: [] },
                 ],
               },
-              { id: 'skip', label: 'Não ativar', actions: [] },
             ],
           },
         ],
         hasUnmappedLogic: false,
-        summary: '1x/turno Karasuno/Youth: Compra 1 + +1 ATK (+2 com 6 Guts)',
+        summary: '1x/turno Karasuno/Youth: Compra 1 + +1 ATK (+2 se Kageyama + 6 Guts)',
       };
 
     case 'HV-P03-088': // Event [Draw] Akane Yamamoto・Alisa Haiba
@@ -1651,8 +1671,15 @@ export function parseJpRegisteredCardSkill(
             type: 'IF_PHASE_ACTIONS',
             phases: ['SERVE'],
             actions: [
-              { type: 'SET_STAT_VALUE', stat: 'serve', value: 6, note: card.name },
-              { type: 'SET_TURN_FLAGS', drawOnOwnEventDropCardNo: 'HV-P03-091' },
+              {
+                type: 'IF_ZONE_CHAR_NAME',
+                zones: ['serve'],
+                names: ['Atsumu Miya'],
+                actions: [
+                  { type: 'SET_STAT_VALUE', stat: 'serve', value: 6, note: card.name },
+                  { type: 'SET_TURN_FLAGS', drawOnOwnEventDropCardNo: 'HV-P03-091' },
+                ],
+              },
             ],
           },
         ],
@@ -1671,21 +1698,28 @@ export function parseJpRegisteredCardSkill(
             opponentNextNullifyDeflection: true,
           },
           {
-            type: 'CHOOSE_OPTION',
-            promptTitle: `${card.name} — Pagar 2 Guts do Ataque (Suna)?`,
-            promptDescription:
-              'Se o atacante for "Rintaro Suna", pague 2 Guts do Ataque para +2 ATK.',
-            options: [
+            type: 'IF_ZONE_CHAR_NAME',
+            zones: ['attack'],
+            names: ['Rintaro Suna'],
+            actions: [
               {
-                id: 'suna_ev_2guts',
-                label: 'Pagar 2 Guts do Ataque (+2 ATK)',
-                requiresGuts: { count: 2, zones: ['attack'] },
-                actions: [
-                  { type: 'PAY_GUTS', count: 2, zones: ['attack'] },
-                  { type: 'MODIFY_POWER', stat: 'attack', amount: 2, note: card.name },
+                type: 'CHOOSE_OPTION',
+                promptTitle: `${card.name} — Pagar 2 Guts do Ataque (Suna)?`,
+                promptDescription:
+                  'Atacante "Rintaro Suna": pague 2 Guts do Ataque para +2 ATK.',
+                options: [
+                  {
+                    id: 'suna_ev_2guts',
+                    label: 'Pagar 2 Guts do Ataque (+2 ATK)',
+                    requiresGuts: { count: 2, zones: ['attack'] },
+                    actions: [
+                      { type: 'PAY_GUTS', count: 2, zones: ['attack'] },
+                      { type: 'MODIFY_POWER', stat: 'attack', amount: 2, note: card.name },
+                    ],
+                  },
+                  { id: 'skip', label: 'Não ativar', actions: [] },
                 ],
               },
-              { id: 'skip', label: 'Não ativar', actions: [] },
             ],
           },
         ],
@@ -1767,26 +1801,32 @@ export function parseJpRegisteredCardSkill(
             note: card.name,
           },
           {
-            type: 'CHOOSE_OPTION',
-            promptTitle: `${card.name} — Pagar 6 Guts totais da quadra?`,
-            promptDescription:
-              'Se todos os seus personagens forem Karasuno, pague 6 Guts da quadra para comprar 2 cartas.',
-            options: [
+            type: 'IF_ALL_CHARS_SCHOOL',
+            school: 'Karasuno',
+            actions: [
               {
-                id: 'ukai_6_guts',
-                label: 'Pagar 6 Guts totais → Comprar 2 cartas',
-                requiresTotalCourtGuts: 6,
-                actions: [
-                  { type: 'PAY_GUTS_TOTAL_COURT', totalCount: 6 },
-                  { type: 'DRAW_CARDS', count: 2 },
+                type: 'CHOOSE_OPTION',
+                promptTitle: `${card.name} — Pagar 6 Guts totais da quadra?`,
+                promptDescription:
+                  'Todos os seus personagens são Karasuno: pague 6 Guts da quadra para comprar 2 cartas.',
+                options: [
+                  {
+                    id: 'ukai_6_guts',
+                    label: 'Pagar 6 Guts totais → Comprar 2 cartas',
+                    requiresTotalCourtGuts: 6,
+                    actions: [
+                      { type: 'PAY_GUTS_TOTAL_COURT', totalCount: 6 },
+                      { type: 'DRAW_CARDS', count: 2 },
+                    ],
+                  },
+                  { id: 'skip', label: 'Não ativar', actions: [] },
                 ],
               },
-              { id: 'skip', label: 'Não ativar', actions: [] },
             ],
           },
         ],
         hasUnmappedLogic: false,
-        summary: 'Karasuno +1 ATK + (6 Guts totais → Comprar 2)',
+        summary: 'Karasuno +1 ATK + (All Karasuno: 6 Guts totais → Comprar 2)',
       };
 
     case 'HV-P03-096': // Event [Block][Receive][Attack] Natsu Hinata
@@ -1796,14 +1836,21 @@ export function parseJpRegisteredCardSkill(
         actions: [
           { type: 'DRAW_CARDS', count: 1 },
           {
-            type: 'CHOOSE_OPTION',
-            promptTitle: `${card.name} — +1 Parâmetro (Shoyo Hinata)`,
-            promptDescription: 'Escolha 1 parâmetro para +1:',
-            options: paramOptions(card, 1),
+            type: 'IF_ZONE_CHAR_NAME',
+            zones: ['serve', 'receive', 'toss', 'attack', 'block0', 'block1', 'block2'],
+            names: ['Shoyo Hinata'],
+            actions: [
+              {
+                type: 'CHOOSE_OPTION',
+                promptTitle: `${card.name} — +1 Parâmetro (Shoyo Hinata)`,
+                promptDescription: 'Escolha 1 parâmetro para +1 em Shoyo Hinata:',
+                options: paramOptions(card, 1),
+              },
+            ],
           },
         ],
         hasUnmappedLogic: false,
-        summary: '1x/turno: Compra 1 + +1 parâmetro em Shoyo Hinata',
+        summary: '1x/turno: Compra 1 + (+1 parâmetro se Shoyo Hinata em quadra)',
       };
 
     case 'HV-P03-097': // Event [Block] Mai Nametsu
@@ -1884,16 +1931,23 @@ export function parseJpRegisteredCardSkill(
             note: card.name,
           },
           {
-            type: 'DROP_ALL_OPP_EVENT_CARDS',
-            filter: { cardType: 'Character', label: 'Character' },
-            minDroppedForBonus: 2,
-            bonusActions: [
-              { type: 'MODIFY_POWER', stat: 'attack', amount: 1, note: card.name },
+            type: 'IF_ZONE_CHAR_NAME',
+            zones: ['attack'],
+            names: ['Wakatoshi Ushijima'],
+            actions: [
+              {
+                type: 'DROP_ALL_OPP_EVENT_CARDS',
+                filter: { cardType: 'Character', label: 'Character' },
+                minDroppedForBonus: 2,
+                bonusActions: [
+                  { type: 'MODIFY_POWER', stat: 'attack', amount: 1, note: card.name },
+                ],
+              },
             ],
           },
         ],
         hasUnmappedLogic: false,
-        summary: 'Compra 1 + +1 ATK Shiratorizawa + drop Characters Event Area adv.',
+        summary: 'Compra 1 + +1 ATK Shiratorizawa + (Ushijima: drop Characters Event Area adv.)',
       };
 
     default:

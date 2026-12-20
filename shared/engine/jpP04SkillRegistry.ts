@@ -1085,17 +1085,23 @@ export function lookupJpP04CardSkill(
                   { type: 'PAY_GUTS', count: 3, zones: ['attack'] },
                   { type: 'MODIFY_POWER', stat: 'attack', amount: 1, note: card.name },
                   { type: 'SET_TURN_FLAGS', opponentNextBlockOutMaxOrigBlock: 2 },
-                  { type: 'DRAW_CARDS', count: 1 },
                   {
-                    type: 'SELECT_FROM_EVENT_AREA',
-                    minPick: 0,
-                    maxPick: 1,
-                    destination: 'hand',
-                    filter: {
-                      names: ['To the Former "Little Giant"'],
-                      label: 'To the Former "Little Giant"',
-                    },
-                    promptTitle: `${card.name} — Recuperar To the Former "Little Giant"`,
+                    type: 'IF_ALL_CHARS_SCHOOL',
+                    school: 'Wakutani',
+                    actions: [
+                      { type: 'DRAW_CARDS', count: 1 },
+                      {
+                        type: 'SELECT_FROM_EVENT_AREA',
+                        minPick: 0,
+                        maxPick: 1,
+                        destination: 'hand',
+                        filter: {
+                          names: ['To the Former "Little Giant"'],
+                          label: 'To the Former "Little Giant"',
+                        },
+                        promptTitle: `${card.name} — Recuperar To the Former "Little Giant"`,
+                      },
+                    ],
                   },
                 ],
               },
@@ -2223,26 +2229,32 @@ export function lookupJpP04CardSkill(
         actions: [
           { type: 'DRAW_CARDS', count: 1 },
           {
-            type: 'CHOOSE_OPTION',
-            promptTitle: `${card.name} — Recuperar Kentaro Kyotani do Descarte?`,
-            promptDescription:
-              'Se sua mão tiver 4 ou menos cartas, recupere até 1 "Kentaro Kyotani" do Descarte.',
-            options: [
+            type: 'IF_SELF_HAND_MAX',
+            maxHand: 4,
+            actions: [
               {
-                id: 'get_kyotani',
-                label: 'Recuperar Kentaro Kyotani do Descarte',
-                actions: [
+                type: 'CHOOSE_OPTION',
+                promptTitle: `${card.name} — Recuperar Kentaro Kyotani do Descarte?`,
+                promptDescription:
+                  'Sua mão tem 4 ou menos cartas: recupere até 1 "Kentaro Kyotani" do Descarte.',
+                options: [
                   {
-                    type: 'SELECT_FROM_DROP',
-                    minPick: 0,
-                    maxPick: 1,
-                    destination: 'hand',
-                    filter: { names: ['Kentaro Kyotani'], label: 'Kentaro Kyotani' },
-                    promptTitle: `${card.name} — Recuperar Kentaro Kyotani`,
+                    id: 'get_kyotani',
+                    label: 'Recuperar Kentaro Kyotani do Descarte',
+                    actions: [
+                      {
+                        type: 'SELECT_FROM_DROP',
+                        minPick: 0,
+                        maxPick: 1,
+                        destination: 'hand',
+                        filter: { names: ['Kentaro Kyotani'], label: 'Kentaro Kyotani' },
+                        promptTitle: `${card.name} — Recuperar Kentaro Kyotani`,
+                      },
+                    ],
                   },
+                  { id: 'skip', label: 'Não recuperar', actions: [] },
                 ],
               },
-              { id: 'skip', label: 'Não recuperar', actions: [] },
             ],
           },
         ],
@@ -2360,20 +2372,12 @@ export function lookupJpP04CardSkill(
         actions: [
           { type: 'DRAW_CARDS', count: 1 },
           {
-            type: 'CHOOSE_OPTION',
-            promptTitle: `${card.name} — Aplicar debuffs (Hyakuzawa no Ataque)?`,
-            promptDescription:
-              'Se o atacante for "Yudai Hyakuzawa", aplique -1 BLK e -1 RCV aos defensores adversários no próximo turno.',
-            options: [
-              {
-                id: 'hyaku_debuffs',
-                label: 'Aplicar -1 BLK e -1 RCV no próximo turno adversário',
-                actions: [
-                  { type: 'SET_TURN_FLAGS', opponentNextBlockPenalty: 1 },
-                  { type: 'SET_OPPONENT_DEBUFF', receivePenalty: 1 },
-                ],
-              },
-              { id: 'skip', label: 'Apenas comprar 1 carta', actions: [] },
+            type: 'IF_ZONE_CHAR_NAME',
+            zones: ['attack'],
+            names: ['Yudai Hyakuzawa'],
+            actions: [
+              { type: 'SET_TURN_FLAGS', opponentNextBlockPenalty: 1 },
+              { type: 'SET_OPPONENT_DEBUFF', receivePenalty: 1 },
             ],
           },
         ],
@@ -2394,20 +2398,12 @@ export function lookupJpP04CardSkill(
             note: card.name,
           },
           {
-            type: 'CHOOSE_OPTION',
-            promptTitle: `${card.name} — Bônus de Hyakuzawa no Ataque?`,
-            promptDescription:
-              'Se seu Atacante for "Yudai Hyakuzawa", compre 1 carta e +1 RCV adicional.',
-            options: [
-              {
-                id: 'kakugawa_bonus',
-                label: 'Ativar bônus (Compra 1 + +1 RCV extra)',
-                actions: [
-                  { type: 'DRAW_CARDS', count: 1 },
-                  { type: 'MODIFY_POWER', stat: 'receive', amount: 1, note: card.name },
-                ],
-              },
-              { id: 'skip', label: 'Não ativar', actions: [] },
+            type: 'IF_ZONE_CHAR_NAME',
+            zones: ['attack'],
+            names: ['Yudai Hyakuzawa'],
+            actions: [
+              { type: 'DRAW_CARDS', count: 1 },
+              { type: 'MODIFY_POWER', stat: 'receive', amount: 1, note: card.name },
             ],
           },
         ],
@@ -2421,17 +2417,24 @@ export function lookupJpP04CardSkill(
         actions: [
           { type: 'DRAW_CARDS', count: 1 },
           {
-            type: 'IF_PHASE_ACTIONS',
-            phases: ['BLOCK'],
+            type: 'IF_ZONE_CHAR_NAME',
+            zones: ['attack', 'block0', 'block1', 'block2'],
+            names: ['Yudai Hyakuzawa'],
             actions: [
-              { type: 'MODIFY_POWER', stat: 'block', amount: 1, note: card.name },
-            ],
-          },
-          {
-            type: 'IF_PHASE_ACTIONS',
-            phases: ['ATTACK'],
-            actions: [
-              { type: 'MODIFY_POWER', stat: 'attack', amount: 1, note: card.name },
+              {
+                type: 'IF_PHASE_ACTIONS',
+                phases: ['BLOCK'],
+                actions: [
+                  { type: 'MODIFY_POWER', stat: 'block', amount: 1, note: card.name },
+                ],
+              },
+              {
+                type: 'IF_PHASE_ACTIONS',
+                phases: ['ATTACK'],
+                actions: [
+                  { type: 'MODIFY_POWER', stat: 'attack', amount: 1, note: card.name },
+                ],
+              },
             ],
           },
         ],
@@ -2588,18 +2591,10 @@ export function lookupJpP04CardSkill(
         actions: [
           { type: 'SET_TURN_FLAGS', opponentNextHighRcvPenalty: 2 },
           {
-            type: 'CHOOSE_OPTION',
-            promptTitle: `${card.name} — Atacante é "Takeru Nakashima"?`,
-            promptDescription:
-              'Se o atacante for "Takeru Nakashima", aplica -1 RCV adicional (-3 total) contra RCV original ≥ 5.',
-            options: [
-              {
-                id: 'naka_extra_pen',
-                label: 'Aplicar -1 adicional (total -3 vs RCV ≥ 5)',
-                actions: [{ type: 'SET_TURN_FLAGS', opponentNextHighRcvPenalty: 1 }],
-              },
-              { id: 'skip', label: 'Manter -2', actions: [] },
-            ],
+            type: 'IF_ZONE_CHAR_NAME',
+            zones: ['attack'],
+            names: ['Takeru Nakashima'],
+            actions: [{ type: 'SET_TURN_FLAGS', opponentNextHighRcvPenalty: 1 }],
           },
         ],
         hasUnmappedLogic: false,
@@ -2971,16 +2966,23 @@ export function lookupJpP04CardSkill(
         oncePerTurnKey: 'HV-PR-084',
         actions: [
           { type: 'DRAW_CARDS', count: 1 },
-          { type: 'MODIFY_POWER', stat: 'attack', amount: 1, note: card.name },
           {
-            type: 'IF_ATTACK_ENTERED_BY_SKILL',
+            type: 'IF_ZONE_CHAR_NAME',
+            zones: ['attack'],
+            names: ['Taketora Yamamoto'],
             actions: [
               { type: 'MODIFY_POWER', stat: 'attack', amount: 1, note: card.name },
+              {
+                type: 'IF_ATTACK_ENTERED_BY_SKILL',
+                actions: [
+                  { type: 'MODIFY_POWER', stat: 'attack', amount: 1, note: card.name },
+                ],
+              },
             ],
           },
         ],
         hasUnmappedLogic: false,
-        summary: '1x/turno: Compra 1 + +1 ATK Yamamoto (+1 extra se entrou por skill)',
+        summary: '1x/turno: Compra 1 + (+1 ATK Yamamoto, +1 extra se entrou por skill)',
       };
 
     case 'HV-PR-085': // Happy 1st Anniversary Vobaca!! [Draw]
