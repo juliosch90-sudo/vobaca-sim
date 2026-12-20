@@ -122,6 +122,31 @@ async function run() {
     await nameInput.fill('QA Custom Karasuno');
     const searchInput = page1.locator('input[placeholder*="Buscar nome"]');
 
+    // Verify ALL new JP set filters (HV-D04, HV-P03, HV-P04, HV-PR, HVBP, HVBP2) + JP · Unofficial EN badge + Ver texto JP toggle!
+    const setSelect = page1.locator('select').nth(2);
+    for (const jpSet of ['HV-D04', 'HV-P03', 'HV-P04', 'HV-PR', 'HVBP', 'HVBP2']) {
+      await setSelect.selectOption(jpSet);
+      await page1.waitForTimeout(80);
+      const visibleCards = await page1.locator('div.group.relative.flex.cursor-pointer').count();
+      assert(visibleCards > 0, `Filtro de set ${jpSet} deve exibir cartas no Deckbuilder`);
+    }
+    // Hover a HV-P04 card with skill -> verify JP · Unofficial EN badge and Ver texto JP toggle!
+    await setSelect.selectOption('HV-P04');
+    await searchInput.fill('HV-P04-001');
+    await page1.waitForTimeout(120);
+    await page1.locator('div.group.relative.flex.cursor-pointer').first().hover();
+    await page1.waitForSelector('[data-testid="jp-translation-badge"]', { timeout: 3000 });
+    const jpToggleBtn = page1.locator('[data-testid="toggle-jp-text-btn"]');
+    assert(await jpToggleBtn.isVisible(), 'Toggle "Ver texto JP" deve aparecer no Inspetor para cartas JP');
+    await jpToggleBtn.click();
+    const inspectorTextJa = await page1.locator('aside').last().innerText();
+    assert(
+      inspectorTextJa.includes('アタックエリア') || inspectorTextJa.includes('烏野'),
+      'Clicar em "Ver texto JP" deve exibir o texto japonês original (skillJa)'
+    );
+    await jpToggleBtn.click(); // back to EN
+    await setSelect.selectOption('ALL');
+
     // Filter to HV-P01-060-EN (Booster card [Deflection (2)]) -> now 100% automated (0 Skill Manual badges)!
     await searchInput.fill('HV-P01-060-EN');
     await page1.waitForTimeout(150);
@@ -214,10 +239,10 @@ async function run() {
     passedChecks++;
 
     // =========================================================================
-    // TEST 3: PARTIDA VS BOT (MULLIGAN ZOOM, RALLIES, EVENT/GUTS/LOG/PT-BR)
+    // TEST 3: PARTIDA VS BOT COM PRESET HV-D04 AOBA JOHSAI (MULLIGAN ZOOM, RALLIES, AUDIO, PT-BR)
     // =========================================================================
     await page1.locator('[data-testid="mode-card-vs-bot"]').click();
-    await page1.locator('[data-testid="p1-deck-prebuilt-karasuno-d01"]').click();
+    await page1.locator('[data-testid="p1-deck-prebuilt-aobajohsai-d04"]').click();
     await page1.locator('[data-testid="p2-deck-prebuilt-nekoma-d02"]').click();
     await page1.locator('[data-testid="start-match-btn"]').click();
 

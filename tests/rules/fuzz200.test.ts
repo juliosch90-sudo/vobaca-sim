@@ -199,8 +199,14 @@ describe('Fase 1.7 — Fuzz Test / Stress Test (350+ Partidas Completas Starter 
     }
   });
 
-  it('simula 130 partidas completas com decks aleatórios mistos de TODAS as coleções (Starter + HV-P01 + HV-P02 + HV-PR)', () => {
-    const TOTAL_MIXED = 130;
+  it('simula 300 partidas completas com decks aleatórios mistos de TODAS as coleções (EN + HV-D04 + HV-P03 + HV-P04 + HV-PR + HVBP/HVBP2)', () => {
+    expect(cards.length).toBe(738);
+    const setsPresent = new Set(cards.map((c) => c.set));
+    for (const reqSet of ['HV-D01-EN', 'HV-D04', 'HV-P03', 'HV-P04', 'HV-PR', 'HVBP', 'HVBP2']) {
+      expect(setsPresent.has(reqSet)).toBe(true);
+    }
+
+    const TOTAL_MIXED = 300;
     const MAX_STEPS = 700;
 
     for (let match = 0; match < TOTAL_MIXED; match++) {
