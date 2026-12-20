@@ -18,16 +18,25 @@ import {
 export { cardHasEventPhaseTag, getDualNameOptions, getHandSkillPhases };
 
 const KNOWN_SCHOOLS = [
+  "All-Japan Men's National Team",
+  'Shiratorizawa Junior High',
+  'Neighborhood Association',
   'Nekoma Junior High',
+  'Kitagawa Daiichi',
+  'Kosen Junior High',
+  'Asas São Paulo',
   'Wakutani Minami',
   'Niiyama Jyoshi',
+  'Ifviga Torino',
   'Sarukawa Tech',
   'Shiratorizawa',
+  'Pseudo-Youth',
   'Aoba Johsai',
   'Ohgi Minami',
   'Tsubakihara',
   'Itachiyama',
   'Fukurodani',
+  'Hakusuikan',
   'Inarizaki',
   'Date Tech',
   'Kamomedai',
@@ -35,8 +44,11 @@ const KNOWN_SCHOOLS = [
   'Tokonami',
   'Kakugawa',
   'Johzenji',
+  'Shinzen',
+  'Ubugawa',
   'Nekoma',
   'Nohebi',
+  'Youth',
 ] as const;
 
 export function matchesCardFilter(

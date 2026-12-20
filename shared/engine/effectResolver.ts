@@ -56,6 +56,7 @@ function emptyModifiersLocal(): PhasePowerModifiers {
     statOverrides: {},
     zeroedCardUids: [],
     silencedCharacterNames: [],
+    oncePerTurnUsed: [],
     opponentNextAttackPenalty: 0,
     opponentNextTossPenalty: 0,
     opponentNextReceivePenalty: 0,
@@ -434,6 +435,21 @@ export function enqueueTriggerEffects(
     return state;
   }
 
+  // [Once per Turn] / "cannot use the skill of X again this turn"
+  if (parsed.oncePerTurnKey) {
+    const used = state.modifiers.oncePerTurnUsed ?? [];
+    if (used.includes(parsed.oncePerTurnKey)) {
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Skill] ${card.name} já foi usada neste turno ([Once per Turn]).`
+      );
+      return { ...state, logs };
+    }
+  }
+
   const cond = parsed.condition;
   if (cond) {
     const player = state.players[playerId];
@@ -562,11 +578,96 @@ export function enqueueTriggerEffects(
         return { ...state, logs };
       }
     }
+
+    if (
+      cond.minSelfHand !== undefined &&
+      player.hand.length < cond.minSelfHand
+    ) {
+      return state;
+    }
+
+    if (
+      cond.requireAllCharactersAnySchool &&
+      cond.requireAllCharactersAnySchool.length > 0
+    ) {
+      const ok = cond.requireAllCharactersAnySchool.some((sc) =>
+        allCourtCharactersMatchSchool(player.court, sc)
+      );
+      if (!ok) {
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Skill] ${card.name} exige todos os seus personagens de ${cond.requireAllCharactersAnySchool.join(' ou ')}.`
+        );
+        return { ...state, logs };
+      }
+    }
+
+    if (
+      cond.minSelfEventAreaCards !== undefined &&
+      player.eventArea.length < cond.minSelfEventAreaCards
+    ) {
+      return state;
+    }
+
+    if (cond.minSelfEventAreaFilter) {
+      const matchCount = player.eventArea.filter((c) =>
+        matchesCardFilter(c.card, cond.minSelfEventAreaFilter!.filter)
+      ).length;
+      if (matchCount < cond.minSelfEventAreaFilter.count) {
+        return state;
+      }
+    }
+
+    if (cond.requireSelfScoreFewerThanOpp) {
+      if (player.scoreArea.length >= opp.scoreArea.length) {
+        return state;
+      }
+    }
+
+    if (cond.requireActiveCharSchool || cond.requireActiveCharNames) {
+      const activeZoneTop = (() => {
+        if (state.phase === 'SERVE') return topCardOf(player.court.serve);
+        if (state.phase === 'RECEIVE') return topCardOf(player.court.receive);
+        if (state.phase === 'TOSS') return topCardOf(player.court.toss);
+        if (state.phase === 'ATTACK') return topCardOf(player.court.attack);
+        if (state.phase === 'BLOCK') return topCardOf(player.court.block[0]);
+        return null;
+      })();
+      if (cond.requireActiveCharSchool && activeZoneTop) {
+        const target = cond.requireActiveCharSchool.toLowerCase();
+        const sc = (activeZoneTop.card.school ?? '').toLowerCase();
+        const af = (activeZoneTop.card.affiliation ?? '').toLowerCase();
+        if (!sc.includes(target) && !af.includes(target)) {
+          return state;
+        }
+      }
+      if (cond.requireActiveCharNames && cond.requireActiveCharNames.length > 0) {
+        const effName = activeZoneTop
+          ? getEffectiveCardName(activeZoneTop).toLowerCase()
+          : '';
+        const matched = cond.requireActiveCharNames.some((n) =>
+          effName.includes(n.toLowerCase())
+        );
+        if (!matched) return state;
+      }
+    }
   }
 
   let nextState: GameState = {
     ...state,
     lastUnmappedCard: parsed.hasUnmappedLogic ? card : state.lastUnmappedCard,
+    modifiers: parsed.oncePerTurnKey
+      ? {
+          ...state.modifiers,
+          oncePerTurnUsed: [
+            ...(state.modifiers.oncePerTurnUsed ?? []),
+            parsed.oncePerTurnKey,
+          ],
+        }
+      : state.modifiers,
   };
 
   if (parsed.hasUnmappedLogic && parsed.actions.length === 0) {
@@ -696,11 +797,43 @@ export function processActionQueue(
     }
 
     if (action.type === 'MODIFY_POWER') {
+      if (action.requireActiveSchool) {
+        const target = action.requireActiveSchool.toLowerCase();
+        const activeTop = (() => {
+          if (state.phase === 'SERVE') return topCardOf(player.court.serve);
+          if (state.phase === 'RECEIVE') return topCardOf(player.court.receive);
+          if (state.phase === 'TOSS') return topCardOf(player.court.toss);
+          if (state.phase === 'ATTACK') return topCardOf(player.court.attack);
+          if (state.phase === 'BLOCK') return topCardOf(player.court.block[0]);
+          return null;
+        })();
+        if (activeTop) {
+          const sc = (activeTop.card.school ?? '').toLowerCase();
+          const af = (activeTop.card.affiliation ?? '').toLowerCase();
+          if (!sc.includes(target) && !af.includes(target)) {
+            continue;
+          }
+        }
+      }
+
       let totalDelta = action.amount;
       if (action.conditionalExtra && action.stat === 'receive') {
         const curRcv = currentPhaseReceivePower(state, playerId);
         if (curRcv <= action.conditionalExtra.maxCurrentPower) {
           totalDelta += action.conditionalExtra.extraAmount;
+        }
+      }
+      if (action.conditionalScoreCompare) {
+        const opp = state.players[getOpponentId(playerId)];
+        const myScore = player.scoreArea.length;
+        const oppScore = opp.scoreArea.length;
+        const mode = action.conditionalScoreCompare.mode;
+        const matched =
+          (mode === 'fewer_than_opp' && myScore < oppScore) ||
+          (mode === 'more_than_opp' && myScore > oppScore) ||
+          (mode === 'equal_opp' && myScore === oppScore);
+        if (matched) {
+          totalDelta += action.conditionalScoreCompare.extraAmount;
         }
       }
       const nextModifiers = applyStatModifier(
@@ -723,6 +856,117 @@ export function processActionQueue(
         modifiers: nextModifiers,
         logs,
       };
+      continue;
+    }
+
+    if (action.type === 'IF_PHASE_ACTIONS') {
+      if (
+        action.phases.includes(
+          state.phase as 'SERVE' | 'RECEIVE' | 'TOSS' | 'ATTACK' | 'BLOCK'
+        )
+      ) {
+        const followUps: QueuedEffectItem[] = action.actions.map((sub) => ({
+          id: nextEffectId('q'),
+          playerId,
+          sourceCard,
+          sourceZone,
+          trigger: head.trigger,
+          action: sub,
+        }));
+        state = {
+          ...state,
+          actionQueue: [...followUps, ...state.actionQueue],
+        };
+      }
+      continue;
+    }
+
+    if (action.type === 'REVEAL_TOP_AND_ADD') {
+      const revealed = player.deck.slice(0, action.count);
+      const restDeck = player.deck.slice(revealed.length);
+      if (revealed.length === 0) {
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Efeito] ${sourceCard.name}: baralho vazio — revelação pulada.`
+        );
+        state = { ...state, logs };
+        continue;
+      }
+
+      const added: CardInstance[] = [];
+      const notAdded: CardInstance[] = [];
+      for (const c of revealed) {
+        if (matchesCardFilter(c.card, action.addFilter)) {
+          added.push(c);
+        } else {
+          notAdded.push(c);
+        }
+      }
+
+      const nextDeck =
+        action.restDestination === 'bottom'
+          ? [...restDeck, ...notAdded]
+          : restDeck;
+      const nextDrop =
+        action.restDestination === 'drop'
+          ? [...player.dropArea, ...notAdded]
+          : player.dropArea;
+
+      const updatedPlayer: PlayerState = {
+        ...player,
+        deck: nextDeck,
+        hand: [...player.hand, ...added],
+        dropArea: nextDrop,
+      };
+
+      const revealedDesc = revealed.map((c) => c.card.name).join(', ');
+      const logs = appendEffectLog(
+        state.logs,
+        state.setNumber,
+        state.phase,
+        playerId,
+        `[Busca] ${sourceCard.name}: revelou ${revealedDesc} — adicionou ${added.length} à mão.`
+      );
+
+      state = {
+        ...state,
+        players: { ...state.players, [playerId]: updatedPlayer },
+        logs,
+      };
+
+      if (added.length > 0) {
+        state = applyMillOnNonDrawAdd(state, playerId, added.length);
+      }
+
+      const followUpActions: EffectAction[] = [];
+      if (
+        action.onRevealedMatchActions &&
+        revealed.some((c) =>
+          matchesCardFilter(c.card, action.onRevealedMatchActions!.filter)
+        )
+      ) {
+        followUpActions.push(...action.onRevealedMatchActions.actions);
+      }
+      if (action.onAddedActions && added.length > 0) {
+        followUpActions.push(...action.onAddedActions);
+      }
+      if (followUpActions.length > 0) {
+        const followUps: QueuedEffectItem[] = followUpActions.map((sub) => ({
+          id: nextEffectId('q'),
+          playerId,
+          sourceCard,
+          sourceZone,
+          trigger: head.trigger,
+          action: sub,
+        }));
+        state = {
+          ...state,
+          actionQueue: [...followUps, ...state.actionQueue],
+        };
+      }
       continue;
     }
 

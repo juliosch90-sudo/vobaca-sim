@@ -14,12 +14,17 @@ export function App() {
   const game = useGameStore((s) => s.game);
   const totalCards = useGameStore((s) => s.cards.length);
   const deckCount = useGameStore((s) => s.decks.length);
+  const catalogLoaded = useGameStore((s) => s.catalogLoaded);
+  const catalogError = useGameStore((s) => s.catalogError);
+  const loadCardCatalog = useGameStore((s) => s.loadCardCatalog);
   const tryAutoReconnectOnline = useGameStore((s) => s.tryAutoReconnectOnline);
 
   useEffect(() => {
     soundEngine.initUnlockListeners();
-    tryAutoReconnectOnline();
-  }, [tryAutoReconnectOnline]);
+    void loadCardCatalog().then(() => {
+      tryAutoReconnectOnline();
+    });
+  }, [loadCardCatalog, tryAutoReconnectOnline]);
 
   const isInActiveMatch = activeTab === 'PLAY' && game !== null;
 
@@ -114,10 +119,44 @@ export function App() {
 
       {/* Active Workspace View */}
       <main className="min-h-0 flex-1 overflow-hidden">
-        {activeTab === 'HOME' && <HomeLobbyView />}
-        {activeTab === 'PLAY' && (game ? <CourtBoardView /> : <HomeLobbyView />)}
-        {activeTab === 'DECKBUILDER' && <DeckbuilderView />}
-        {activeTab === 'DATABASE' && <DatabaseView />}
+        {!catalogLoaded ? (
+          <div
+            data-testid="catalog-loading"
+            className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center"
+          >
+            {catalogError ? (
+              <>
+                <div className="text-3xl">⚠️</div>
+                <p className="font-display text-xl font-extrabold uppercase text-rose-300">
+                  Erro ao carregar catálogo de cartas
+                </p>
+                <p className="max-w-md text-xs text-slate-400">{catalogError}</p>
+                <button
+                  type="button"
+                  onClick={() => void loadCardCatalog()}
+                  className="clip-slant-both font-display mt-1 bg-orange-500 px-5 py-2 text-sm font-extrabold uppercase italic text-slate-950 hover:bg-orange-400"
+                >
+                  Tentar novamente
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="h-9 w-9 animate-spin rounded-full border-2 border-orange-500/30 border-t-orange-500" />
+                <p className="font-display text-base font-extrabold uppercase tracking-widest text-slate-300">
+                  Carregando catálogo VOBACA!! BREAK...
+                </p>
+              </>
+            )}
+          </div>
+        ) : (
+          <>
+            {activeTab === 'HOME' && <HomeLobbyView />}
+            {activeTab === 'PLAY' &&
+              (game ? <CourtBoardView /> : <HomeLobbyView />)}
+            {activeTab === 'DECKBUILDER' && <DeckbuilderView />}
+            {activeTab === 'DATABASE' && <DatabaseView />}
+          </>
+        )}
       </main>
 
       {/* Global Centered Enlarged Card Zoom Modal */}

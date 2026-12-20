@@ -72,15 +72,17 @@ export function DeckbuilderView() {
     () => Array.from(new Set(cards.map((c) => c.set))),
     [cards]
   );
-  const schools = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          cards.map((c) => c.school).filter((s): s is string => Boolean(s))
-        )
-      ).sort(),
-    [cards]
-  );
+  const schools = useMemo(() => {
+    const tokens = new Set<string>();
+    for (const c of cards) {
+      if (!c.school) continue;
+      for (const part of c.school.split('/')) {
+        const trimmed = part.trim();
+        if (trimmed) tokens.add(trimmed);
+      }
+    }
+    return Array.from(tokens).sort();
+  }, [cards]);
 
   const filteredPool = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -88,13 +90,20 @@ export function DeckbuilderView() {
       if (!showParallels && card.isParallel) return false;
       if (selectedSet !== 'ALL' && card.set !== selectedSet) return false;
       if (selectedType !== 'ALL' && card.cardType !== selectedType) return false;
-      if (selectedSchool !== 'ALL' && card.school !== selectedSchool)
-        return false;
+      if (selectedSchool !== 'ALL') {
+        const cardSchools = (card.school ?? '')
+          .split('/')
+          .map((s) => s.trim().toLowerCase());
+        if (!cardSchools.includes(selectedSchool.toLowerCase())) return false;
+      }
       if (!q) return true;
       return (
         card.name.toLowerCase().includes(q) ||
+        (card.nameJa?.toLowerCase().includes(q) ?? false) ||
         card.id.toLowerCase().includes(q) ||
+        card.cardNo.toLowerCase().includes(q) ||
         card.skillText.toLowerCase().includes(q) ||
+        (card.skillJa?.toLowerCase().includes(q) ?? false) ||
         (card.affiliation?.toLowerCase().includes(q) ?? false)
       );
     });

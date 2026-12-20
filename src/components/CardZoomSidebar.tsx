@@ -65,8 +65,13 @@ export function CardZoomSidebar({ showLog = false }: { showLog?: boolean }) {
   // Collapsed by default so the Card Inspector gets full prominence!
   const [logExpanded, setLogExpanded] = useState(false);
   const [lastSeenLogCount, setLastSeenLogCount] = useState(0);
+  const [showJpText, setShowJpText] = useState(false);
 
   const activeCard: Card | null = hoveredCard ?? pinnedCard;
+
+  useEffect(() => {
+    setShowJpText(false);
+  }, [activeCard?.id]);
 
   useEffect(() => {
     if (logExpanded) {
@@ -169,13 +174,26 @@ export function CardZoomSidebar({ showLog = false }: { showLog?: boolean }) {
                 <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">
                   {activeCard.cardType}
                 </span>
+                {activeCard.language === 'jp' && (
+                  <span
+                    data-testid="jp-translation-badge"
+                    className="rounded bg-fuchsia-500/20 px-1.5 py-0.5 text-fuchsia-300 ring-1 ring-fuchsia-500/40"
+                    title="Carta do catálogo JP com tradução padronizada para inglês (não oficial)"
+                  >
+                    JP · Unofficial EN
+                  </span>
+                )}
               </div>
               <h3 className="font-display mt-1.5 text-xl font-extrabold leading-tight tracking-wide text-white">
-                {activeCard.name}
+                {showJpText && activeCard.nameJa
+                  ? activeCard.nameJa
+                  : activeCard.name}
               </h3>
               <p className="mt-0.5 text-[11px] text-slate-400">
                 {[
-                  activeCard.affiliation ?? activeCard.school,
+                  showJpText && activeCard.affiliationJa
+                    ? activeCard.affiliationJa
+                    : (activeCard.affiliation ?? activeCard.school),
                   activeCard.position,
                 ]
                   .filter(Boolean)
@@ -212,14 +230,36 @@ export function CardZoomSidebar({ showLog = false }: { showLog?: boolean }) {
               />
             </div>
 
-            {/* Official English Skill Text */}
+            {/* Official/Unofficial English Skill Text (+ optional JP original toggle) */}
             <div className="min-h-[76px] flex-1 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950/85 p-2.5 text-xs leading-relaxed text-slate-200">
+              {activeCard.language === 'jp' &&
+                (activeCard.skillJa || activeCard.noteJa) && (
+                  <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-slate-800/80 pb-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      {showJpText ? 'Texto Original (JP)' : 'Tradução EN'}
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="toggle-jp-text-btn"
+                      onClick={() => setShowJpText((v) => !v)}
+                      className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-orange-300 transition hover:bg-slate-700"
+                    >
+                      {showJpText ? 'Ver tradução EN' : 'Ver texto JP'}
+                    </button>
+                  </div>
+                )}
               <div className="whitespace-pre-line">
-                <FormattedSkillText text={activeCard.skillText} />
+                <FormattedSkillText
+                  text={
+                    showJpText && activeCard.skillJa
+                      ? activeCard.skillJa
+                      : activeCard.skillText
+                  }
+                />
               </div>
-              {activeCard.annotation && (
+              {(showJpText ? activeCard.noteJa : activeCard.annotation) && (
                 <div className="mt-2 whitespace-pre-line border-t border-slate-800 pt-1.5 text-[11px] text-slate-400">
-                  {activeCard.annotation}
+                  {showJpText ? activeCard.noteJa : activeCard.annotation}
                 </div>
               )}
             </div>

@@ -60,6 +60,7 @@ export function emptyModifiers(): PhasePowerModifiers {
     statOverrides: {},
     zeroedCardUids: [],
     silencedCharacterNames: [],
+    oncePerTurnUsed: [],
     opponentNextAttackPenalty: 0,
     opponentNextTossPenalty: 0,
     opponentNextReceivePenalty: 0,

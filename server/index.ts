@@ -262,6 +262,18 @@ export function createVobacaServer(
         })
       );
       app.use(
+        '/data',
+        express.static(path.join(distDir, 'data'), {
+          setHeaders: (res, filePath) => {
+            if (filePath.endsWith('cards-manifest.json')) {
+              res.setHeader('Cache-Control', 'no-cache');
+            } else {
+              res.setHeader('Cache-Control', 'public, max-age=86400');
+            }
+          },
+        })
+      );
+      app.use(
         express.static(distDir, {
           setHeaders: (res, filePath) => {
             if (filePath.endsWith('index.html')) {

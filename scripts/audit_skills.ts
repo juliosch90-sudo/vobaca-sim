@@ -1,17 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadServerCardDatabase } from '../server/cardLoader.js';
 import { isCardSkillManual } from '../shared/engine/skillParser.js';
-import type { Card } from '../shared/types/card.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
 
-const cardsPath = path.join(ROOT, 'src', 'data', 'cards.json');
 const publicDir = path.join(ROOT, 'public');
-
-const cards = JSON.parse(fs.readFileSync(cardsPath, 'utf-8')) as Card[];
+const { cards } = loadServerCardDatabase();
 
 interface SetStats {
   total: number;
@@ -150,7 +148,7 @@ console.log('--- Verificação de Imagens (public/cards/) ---');
 console.log(`Imagens faltando: ${missingImages.length}`);
 console.log(`Imagens vazias (0 bytes): ${emptyImages.length}`);
 
-const starterSets = ['HV-D01-EN', 'HV-D02-EN', 'HV-D03-EN'];
+const starterSets = ['HV-D01-EN', 'HV-D02-EN', 'HV-D03-EN', 'HV-D04'];
 let starterFail = false;
 console.log('');
 console.log('--- Starter Decks (Alvo: 100% automatizados) ---');

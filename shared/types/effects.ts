@@ -40,6 +40,11 @@ export type EffectAction =
       stat: PowerStatKey;
       amount: number;
       conditionalExtra?: { maxCurrentPower: number; extraAmount: number };
+      conditionalScoreCompare?: {
+        mode: 'fewer_than_opp' | 'more_than_opp' | 'equal_opp';
+        extraAmount: number;
+      };
+      requireActiveSchool?: string;
       note?: string;
     }
   | {
@@ -216,6 +221,22 @@ export type EffectAction =
       onSelectedActions?: EffectAction[];
     }
   | {
+      type: 'REVEAL_TOP_AND_ADD';
+      count: number;
+      addFilter: CardFilterSpec;
+      restDestination: 'bottom' | 'drop';
+      onRevealedMatchActions?: {
+        filter: CardFilterSpec;
+        actions: EffectAction[];
+      };
+      onAddedActions?: EffectAction[];
+    }
+  | {
+      type: 'IF_PHASE_ACTIONS';
+      phases: ('SERVE' | 'RECEIVE' | 'TOSS' | 'ATTACK' | 'BLOCK')[];
+      actions: EffectAction[];
+    }
+  | {
       type: 'CHOOSE_OPTION';
       promptTitle: string;
       promptDescription: string;
@@ -312,12 +333,20 @@ export interface ParsedSkillResult {
   triggers: EffectTrigger[];
   actions: EffectAction[];
   hasUnmappedLogic: boolean;
+  oncePerTurnKey?: string;
   condition?: {
     maxOpponentOffense?: number;
     minOpponentOffense?: number;
     maxOpponentHand?: number;
     maxSelfHand?: number;
+    minSelfHand?: number;
     requireAllCharactersSchool?: string;
+    requireAllCharactersAnySchool?: string[];
+    minSelfEventAreaCards?: number;
+    minSelfEventAreaFilter?: { count: number; filter: CardFilterSpec };
+    requireActiveCharSchool?: string;
+    requireActiveCharNames?: string[];
+    requireSelfScoreFewerThanOpp?: boolean;
     requireOddGutsInZone?: GutsZoneKey;
     requireEnteredFromHand?: boolean;
     requireSideBlocker?: boolean;

@@ -105,10 +105,214 @@ export function parseRegisteredCardSkill(card: Card): ParsedSkillResult | null {
     };
   }
 
-  switch (card.cardNo) {
+  const rawKey = card.aliasOf ?? card.cardNo;
+  const lookupKey = rawKey.endsWith('-EN') ? rawKey : (card.baseId ?? rawKey);
+  switch (lookupKey) {
+    // =========================================================================
+    // LOTE 1 — HV-D04 (Starter Deck Aoba Johsai High School)
+    // =========================================================================
+    case 'HV-D04-001': // Toru Oikawa [Enter][Serve Area][Set Area]
+      return {
+        triggers: ['ON_SERVE', 'ON_TOSS'],
+        actions: [
+          {
+            type: 'CHOOSE_OPTION',
+            promptTitle: `${card.name} — Pagar 2 Guts?`,
+            promptDescription:
+              'Pague 2 Guts. Se todas as cartas pagas forem Aoba Johsai, escolha 1 parâmetro deste personagem para +2.',
+            options: [
+              {
+                id: 'pay_oikawa_d04',
+                label: 'Pagar 2 Guts (se todas Aoba Johsai → +2 parâmetro)',
+                requiresGuts: { count: 2 },
+                actions: [
+                  {
+                    type: 'PAY_GUTS_CHECK_FILTER',
+                    count: 2,
+                    filter: { school: 'Aoba Johsai', label: 'Aoba Johsai' },
+                    onMatchedActions: [
+                      {
+                        type: 'CHOOSE_OPTION',
+                        promptTitle: `${card.name} — Escolher Parâmetro (+2)`,
+                        promptDescription:
+                          'Todas as cartas pagas são Aoba Johsai! Escolha qual parâmetro recebe +2:',
+                        options: buildChooseParamOptions(card, 2),
+                      },
+                    ],
+                  },
+                ],
+              },
+              { id: 'skip', label: 'Não ativar', actions: [] },
+            ],
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: 'Pagar 2 Guts (Aoba Johsai) → +2 parâmetro',
+      };
+
+    case 'HV-D04-002': // Hajime Iwaizumi [Enter][Attack Area]
+      return {
+        triggers: ['ON_ATTACK'],
+        condition: { requireTossNames: ['Toru Oikawa'] },
+        actions: [
+          {
+            type: 'CHOOSE_OPTION',
+            promptTitle: `${card.name} — Pagar 2 Guts?`,
+            promptDescription:
+              'Com "Toru Oikawa" no Levantamento: pague 2 Guts para +3 ATK (+1 extra se tiver menos cartas no Placar que o oponente).',
+            options: [
+              {
+                id: 'pay_iwaizumi_d04',
+                label: 'Pagar 2 Guts (+3 ATK / +4 se atrás no Placar)',
+                requiresGuts: { count: 2 },
+                actions: [
+                  { type: 'PAY_GUTS', count: 2 },
+                  {
+                    type: 'MODIFY_POWER',
+                    stat: 'attack',
+                    amount: 3,
+                    conditionalScoreCompare: {
+                      mode: 'fewer_than_opp',
+                      extraAmount: 1,
+                    },
+                    note: card.name,
+                  },
+                ],
+              },
+              { id: 'skip', label: 'Não ativar', actions: [] },
+            ],
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: 'Set Oikawa + 2 Guts → +3 ATK (+1 se menos Score)',
+      };
+
+    case 'HV-D04-005': // Yutaro Kindaichi [Enter][Block Area]
+      return {
+        triggers: ['ON_BLOCK'],
+        condition: { maxOpponentOffense: 2 },
+        actions: [{ type: 'SET_STUFFED', power: 6 }],
+        hasUnmappedLogic: false,
+        summary: 'Ofensiva ≤ 2 → Stuffed(6)',
+      };
+
+    case 'HV-D04-008': // Shinji Watari [Enter][Receive Area]
+      return {
+        triggers: ['ON_RECEIVE'],
+        actions: [
+          {
+            type: 'CHOOSE_OPTION',
+            promptTitle: `${card.name} — Pagar 4 Guts?`,
+            promptDescription:
+              'Pague 4 Guts para comprar 1 carta e dar +2 Recepção a este personagem.',
+            options: [
+              {
+                id: 'pay_watari_d04',
+                label: 'Pagar 4 Guts (Comprar 1 + +2 RCV)',
+                requiresGuts: { count: 4 },
+                actions: [
+                  { type: 'PAY_GUTS', count: 4 },
+                  { type: 'DRAW_CARDS', count: 1 },
+                  {
+                    type: 'MODIFY_POWER',
+                    stat: 'receive',
+                    amount: 2,
+                    note: card.name,
+                  },
+                ],
+              },
+              { id: 'skip', label: 'Não ativar', actions: [] },
+            ],
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: 'Pagar 4 Guts → Comprar 1 + +2 RCV',
+      };
+
+    case 'HV-D04-012': // Event [Serve][Attack] "...Unfortunately — There's No Way You're Missing That."
+      return {
+        triggers: ['ON_PLAY', 'ON_SERVE', 'ON_ATTACK'],
+        oncePerTurnKey: 'HV-D04-012',
+        actions: [
+          {
+            type: 'CHOOSE_OPTION',
+            promptTitle: `${card.name} — +1 Parâmetro (Aoba Johsai)`,
+            promptDescription:
+              'Escolha 1 parâmetro do seu personagem Aoba Johsai para receber +1 (e compre 1 carta se estiver na Fase de Ataque):',
+            options: [
+              {
+                id: 'd04_012_srv',
+                label: 'Saque (+1 SRV)',
+                actions: [
+                  {
+                    type: 'MODIFY_POWER',
+                    stat: 'serve',
+                    amount: 1,
+                    requireActiveSchool: 'Aoba Johsai',
+                    note: card.name,
+                  },
+                  {
+                    type: 'IF_PHASE_ACTIONS',
+                    phases: ['ATTACK'],
+                    actions: [{ type: 'DRAW_CARDS', count: 1 }],
+                  },
+                ],
+              },
+              {
+                id: 'd04_012_atk',
+                label: 'Ataque (+1 ATK)',
+                actions: [
+                  {
+                    type: 'MODIFY_POWER',
+                    stat: 'attack',
+                    amount: 1,
+                    requireActiveSchool: 'Aoba Johsai',
+                    note: card.name,
+                  },
+                  {
+                    type: 'IF_PHASE_ACTIONS',
+                    phases: ['ATTACK'],
+                    actions: [{ type: 'DRAW_CARDS', count: 1 }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: 'Aoba Johsai +1 parâmetro + Comprar 1 no Ataque (1x/turno)',
+      };
+
+    case 'HV-D04-013': // Event [Receive] "You Guys Are So Reliable Your Captain's Feeling Sad!!"
+      return {
+        triggers: ['ON_PLAY', 'ON_RECEIVE'],
+        actions: [
+          {
+            type: 'MODIFY_POWER',
+            stat: 'receive',
+            amount: 1,
+            requireActiveSchool: 'Aoba Johsai',
+            note: card.name,
+          },
+          {
+            type: 'REVEAL_TOP_AND_ADD',
+            count: 1,
+            addFilter: { school: 'Aoba Johsai', label: 'Aoba Johsai' },
+            restDestination: 'bottom',
+            onRevealedMatchActions: {
+              filter: { cardType: 'Event', label: 'Event' },
+              actions: [{ type: 'DRAW_CARDS', count: 1 }],
+            },
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: 'Aoba Johsai +1 RCV + revelar topo 1 (Aoba → mão; se Event → comprar 1)',
+      };
+
     // =========================================================================
     // HV-P01-EN
     // =========================================================================
+    case 'HV-P01-013':
     case 'HV-P01-013-EN': // Chikara Ennoshita [Receive Phase][Hand]
     case 'HV-P01-031-EN': // Yuki Shibayama [Receive Phase][Hand]
     case 'HV-P02-035-EN': // Yuto Kosaku [Receive Phase][Hand]

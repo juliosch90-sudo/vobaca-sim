@@ -65,4 +65,26 @@ export const PREBUILT_DECKS: DeckList[] = [
       { cardId: 'HV-D03-013-EN', count: 3 },
     ],
   },
+  {
+    id: 'prebuilt-aobajohsai-d04',
+    name: 'Aoba Johsai High School (HV-D04)',
+    description:
+      'Starter Deck HV-D04 (JP · Unofficial EN) — Saque letal de Toru Oikawa, ataque de virada de Hajime Iwaizumi, Stuffed(6) de Kindaichi e controle de quadra de Aoba Johsai.',
+    isPrebuilt: true,
+    entries: [
+      { cardId: 'HV-D04-001', count: 3 },
+      { cardId: 'HV-D04-002', count: 3 },
+      { cardId: 'HV-D04-003', count: 3 },
+      { cardId: 'HV-D04-004', count: 3 },
+      { cardId: 'HV-D04-005', count: 3 },
+      { cardId: 'HV-D04-006', count: 4 },
+      { cardId: 'HV-D04-007', count: 3 },
+      { cardId: 'HV-D04-008', count: 3 },
+      { cardId: 'HV-D04-009', count: 3 },
+      { cardId: 'HV-D04-010', count: 3 },
+      { cardId: 'HV-D04-011', count: 3 },
+      { cardId: 'HV-D04-012', count: 3 },
+      { cardId: 'HV-D04-013', count: 3 },
+    ],
+  },
 ];

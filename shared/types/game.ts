@@ -108,6 +108,7 @@ export interface PhasePowerModifiers {
   };
   zeroedCardUids: string[];
   silencedCharacterNames: string[];
+  oncePerTurnUsed?: string[];
   opponentNextAttackPenalty: number;
   opponentNextTossPenalty: number;
   opponentNextReceivePenalty: number;

@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import cardsData from '../data/cards.json';
 import type { Card } from '../types/card';
 
 interface CardStoreState {
@@ -10,6 +9,7 @@ interface CardStoreState {
   selectedSchool: string;
   showParallels: boolean;
   selectedCard: Card | null;
+  setCards: (cards: Card[]) => void;
   setSearchQuery: (query: string) => void;
   setSelectedSet: (setCode: string) => void;
   setSelectedType: (cardType: string) => void;
@@ -20,13 +20,14 @@ interface CardStoreState {
 }
 
 export const useCardStore = create<CardStoreState>((set) => ({
-  cards: cardsData as Card[],
+  cards: [],
   searchQuery: '',
   selectedSet: 'ALL',
   selectedType: 'ALL',
   selectedSchool: 'ALL',
   showParallels: true,
   selectedCard: null,
+  setCards: (cards) => set({ cards }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setSelectedSet: (selectedSet) => set({ selectedSet }),
   setSelectedType: (selectedType) => set({ selectedType }),

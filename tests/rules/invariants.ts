@@ -1,7 +1,5 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { expect } from 'vitest';
-import { buildCardMap } from '../../shared/engine/deckValidator.js';
+import { loadServerCardDatabase } from '../../server/cardLoader.js';
 import { computeLivePowers } from '../../shared/engine/rallyMachine.js';
 import type { Card } from '../../shared/types/card.js';
 import type { GameState, PlayerId } from '../../shared/types/game.js';
@@ -10,12 +8,8 @@ let cached: { cards: Card[]; cardMap: Map<string, Card> } | null = null;
 
 export function loadTestCards(): { cards: Card[]; cardMap: Map<string, Card> } {
   if (cached) return cached;
-  const raw = fs.readFileSync(
-    path.resolve(process.cwd(), 'src', 'data', 'cards.json'),
-    'utf-8'
-  );
-  const cards = JSON.parse(raw) as Card[];
-  cached = { cards, cardMap: buildCardMap(cards) };
+  const { cards, cardMap } = loadServerCardDatabase();
+  cached = { cards, cardMap };
   return cached;
 }
 

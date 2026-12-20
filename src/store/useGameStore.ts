@@ -1,8 +1,7 @@
 import { create } from 'zustand';
-import cardsData from '../data/cards.json';
 import { PREBUILT_DECKS } from '../../shared/data/prebuiltDecks.js';
 import { executeBotStep } from '../../shared/engine/botAi.js';
-import { buildCardMap, validateDeck } from '../../shared/engine/deckValidator.js';
+import { validateDeck } from '../../shared/engine/deckValidator.js';
 import {
   applyManualAddGutsToZone,
   applyManualDraw,
@@ -33,14 +32,15 @@ import {
   type OnlineConnectionStatus,
   onlineSocket,
 } from '../services/onlineSocket';
+import { fetchCardCatalog } from '../services/cardCatalog';
 
 export type AppTab = 'HOME' | 'PLAY' | 'DECKBUILDER' | 'DATABASE';
 
 const CUSTOM_DECKS_STORAGE_KEY = 'vobaca-sim-custom-decks-v1';
 const ONLINE_SESSION_KEY = 'vobaca-sim-online-session-v1';
 
-const ALL_CARDS = cardsData as Card[];
-const CARD_MAP = buildCardMap(ALL_CARDS);
+const EMPTY_CARDS: Card[] = [];
+const EMPTY_CARD_MAP = new Map<string, Card>();
 
 function loadCustomDecks(): DeckList[] {
   try {
@@ -114,6 +114,10 @@ interface GameStore {
 
   cards: Card[];
   cardMap: Map<string, Card>;
+  catalogLoaded: boolean;
+  catalogLoading: boolean;
+  catalogError: string | null;
+  loadCardCatalog: () => Promise<void>;
 
   hoveredCard: Card | null;
   pinnedCard: Card | null;
@@ -197,8 +201,34 @@ export const useGameStore = create<GameStore>((set, get) => ({
   activeTab: 'HOME',
   setActiveTab: (activeTab) => set({ activeTab }),
 
-  cards: ALL_CARDS,
-  cardMap: CARD_MAP,
+  cards: EMPTY_CARDS,
+  cardMap: EMPTY_CARD_MAP,
+  catalogLoaded: false,
+  catalogLoading: false,
+  catalogError: null,
+
+  loadCardCatalog: async () => {
+    if (get().catalogLoaded || get().catalogLoading) return;
+    set({ catalogLoading: true, catalogError: null });
+    try {
+      const { cards, cardMap } = await fetchCardCatalog();
+      set({
+        cards,
+        cardMap,
+        catalogLoaded: true,
+        catalogLoading: false,
+        catalogError: null,
+      });
+    } catch (err) {
+      set({
+        catalogLoading: false,
+        catalogError:
+          err instanceof Error
+            ? err.message
+            : 'Erro ao carregar o catálogo de cartas.',
+      });
+    }
+  },
 
   hoveredCard: null,
   pinnedCard: null,

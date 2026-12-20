@@ -1,0 +1,55 @@
+{
+  "version": "2026.12.20.359",
+  "updatedAt": "2026-12-20T00:45:42.968Z",
+  "totalCards": 359,
+  "collections": [
+    {
+      "id": "en",
+      "label": "EN Official (D01-D03, P01-P02, PR-EN)",
+      "file": "cards-en.json",
+      "language": "en",
+      "count": 344,
+      "uniqueBaseCount": 276
+    },
+    {
+      "id": "d04",
+      "label": "HV-D04 Aoba Johsai (JP)",
+      "file": "cards-d04.json",
+      "language": "jp",
+      "count": 15,
+      "uniqueBaseCount": 13
+    },
+    {
+      "id": "p03",
+      "label": "HV-P03 Youth Training Camp (JP)",
+      "file": "cards-p03.json",
+      "language": "jp",
+      "count": 0,
+      "uniqueBaseCount": 0
+    },
+    {
+      "id": "p04",
+      "label": "HV-P04 Talent and Sense (JP)",
+      "file": "cards-p04.json",
+      "language": "jp",
+      "count": 0,
+      "uniqueBaseCount": 0
+    },
+    {
+      "id": "pr-jp",
+      "label": "HV-PR Promos (JP)",
+      "file": "cards-pr-jp.json",
+      "language": "jp",
+      "count": 0,
+      "uniqueBaseCount": 0
+    },
+    {
+      "id": "hvbp",
+      "label": "HVBP / HVBP2 Donpisha Decks (JP)",
+      "file": "cards-hvbp.json",
+      "language": "jp",
+      "count": 0,
+      "uniqueBaseCount": 0
+    }
+  ]
+}

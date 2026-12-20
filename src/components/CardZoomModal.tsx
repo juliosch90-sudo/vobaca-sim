@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useGameStore } from '../store/useGameStore';
 
 function FormattedSkillText({ text }: { text: string }) {
@@ -28,6 +28,11 @@ function FormattedSkillText({ text }: { text: string }) {
 export function CardZoomModal() {
   const card = useGameStore((s) => s.zoomModalCard);
   const openZoomModal = useGameStore((s) => s.openZoomModal);
+  const [showJpText, setShowJpText] = useState(false);
+
+  useEffect(() => {
+    setShowJpText(false);
+  }, [card?.id]);
 
   useEffect(() => {
     if (!card) return;
@@ -103,13 +108,23 @@ export function CardZoomModal() {
                   Paralela / Alt
                 </span>
               )}
+              {card.language === 'jp' && (
+                <span className="rounded bg-fuchsia-500/20 px-2 py-0.5 text-fuchsia-300 ring-1 ring-fuchsia-500/40">
+                  JP · Unofficial EN
+                </span>
+              )}
             </div>
 
             <h2 className="mt-2 text-2xl font-black leading-tight text-white">
-              {card.name}
+              {showJpText && card.nameJa ? card.nameJa : card.name}
             </h2>
             <p className="mt-1 text-sm text-slate-400">
-              {[card.affiliation ?? card.school, card.position]
+              {[
+                showJpText && card.affiliationJa
+                  ? card.affiliationJa
+                  : (card.affiliation ?? card.school),
+                card.position,
+              ]
                 .filter(Boolean)
                 .join(' • ') || '—'}
             </p>
@@ -134,15 +149,32 @@ export function CardZoomModal() {
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-4">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Habilidade / Texto Oficial (EN)
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                {card.language === 'jp'
+                  ? showJpText
+                    ? 'Habilidade / Texto Original (JP)'
+                    : 'Habilidade / Tradução Unofficial (EN)'
+                  : 'Habilidade / Texto Oficial (EN)'}
+              </div>
+              {card.language === 'jp' && (card.skillJa || card.noteJa) && (
+                <button
+                  type="button"
+                  onClick={() => setShowJpText((v) => !v)}
+                  className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-orange-300 hover:bg-slate-700"
+                >
+                  {showJpText ? 'Ver tradução EN' : 'Ver texto JP'}
+                </button>
+              )}
             </div>
             <div className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-100">
-              <FormattedSkillText text={card.skillText} />
+              <FormattedSkillText
+                text={showJpText && card.skillJa ? card.skillJa : card.skillText}
+              />
             </div>
-            {card.annotation && (
+            {(showJpText ? card.noteJa : card.annotation) && (
               <div className="mt-3 whitespace-pre-line border-t border-slate-800 pt-2 text-xs leading-relaxed text-slate-400">
-                {card.annotation}
+                {showJpText ? card.noteJa : card.annotation}
               </div>
             )}
           </div>

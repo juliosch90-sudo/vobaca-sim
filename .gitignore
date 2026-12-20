@@ -14,6 +14,10 @@ dist-ssr/
 # QA / E2E temporary artifacts
 test-artifacts/
 
+# Scraper local caches
+.cache/
+scripts/.cache/
+
 # Logs & temporary files
 logs/
 *.log
