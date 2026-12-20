@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DECK_SIZE, validateDeck } from '../../shared/engine/deckValidator.js';
-import { getManualSkillCardsInDeck } from '../../shared/engine/skillParser.js';
+import {
+  getManualSkillCardsInDeck,
+  isCardSkillManual,
+} from '../../shared/engine/skillParser.js';
 import type { Card } from '../../shared/types/card.js';
 import type { BotDifficulty, DeckList, PlayerId } from '../../shared/types/game.js';
 import { useGameStore } from '../store/useGameStore';
@@ -267,6 +270,7 @@ function DeckSelectorColumn({
 
 export function HomeLobbyView() {
   const decks = useGameStore((s) => s.decks);
+  const cards = useGameStore((s) => s.cards);
   const cardMap = useGameStore((s) => s.cardMap);
   const selectedMode = useGameStore((s) => s.selectedMode);
   const selectedBotDifficulty = useGameStore((s) => s.selectedBotDifficulty);
@@ -323,6 +327,19 @@ export function HomeLobbyView() {
       connectOnlineServer();
     }
   }, [lobbyMode, connectOnlineServer]);
+
+  const catalogBadgeText = useMemo(() => {
+    const total = cards.length;
+    if (total === 0) return 'Carregando catálogo...';
+    const automated = cards.reduce(
+      (acc, card) => acc + (isCardSkillManual(card) ? 0 : 1),
+      0
+    );
+    if (automated === total) {
+      return `${total} Cartas · 100% Automatizadas`;
+    }
+    return `${automated}/${total} Cartas Automatizadas`;
+  }, [cards]);
 
   const p1Deck = decks.find((d) => d.id === selectedP1DeckId) ?? decks[0];
   const p2Deck =
@@ -578,8 +595,11 @@ export function HomeLobbyView() {
                   <span>🏐</span>
                   <span>SPRING HIGH · ARENA</span>
                 </span>
-                <span className="font-display text-xs font-bold uppercase tracking-[0.2em] text-orange-300/90">
-                  344 Cartas Automatizadas
+                <span
+                  data-testid="lobby-catalog-count-badge"
+                  className="font-display text-xs font-bold uppercase tracking-[0.2em] text-orange-300/90"
+                >
+                  {catalogBadgeText}
                 </span>
                 <span
                   data-testid="lobby-server-stats-badge"

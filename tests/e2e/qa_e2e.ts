@@ -100,6 +100,13 @@ async function run() {
       (await page1.locator('[data-testid="mode-card-online"]').isVisible()),
       'Os 3 modos de jogo (vs Bot, Local, Online) devem estar visíveis no Lobby'
     );
+    const catalogBadge = await page1
+      .locator('[data-testid="lobby-catalog-count-badge"]')
+      .innerText();
+    assert(
+      catalogBadge.includes('738') && !catalogBadge.includes('344'),
+      `Badge do catálogo no Lobby deve refletir 738 cartas dinamicamente (encontrado: ${catalogBadge})`
+    );
 
     await page1.screenshot({
       path: path.join(ARTIFACTS_DIR, '01-lobby.png'),
@@ -152,7 +159,7 @@ async function run() {
     await page1.waitForTimeout(150);
     assert(
       (await page1.locator('[data-testid="manual-skill-badge"]').count()) === 0,
-      'Todas as 344 cartas devem estar automatizadas (0 badges Skill Manual)'
+      'Todas as cartas do catálogo devem estar automatizadas (0 badges Skill Manual)'
     );
     await page1.locator('div.group.relative.flex.cursor-pointer').first().click();
 
