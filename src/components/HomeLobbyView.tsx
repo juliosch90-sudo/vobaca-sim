@@ -647,7 +647,7 @@ export function HomeLobbyView() {
         </svg>
       </div>
 
-      <div className="relative mx-auto flex max-w-[1220px] flex-col gap-3 px-4 py-3">
+      <div className="relative mx-auto flex max-w-[1220px] flex-col gap-3 px-4 pb-16 pt-3 sm:pb-3">
         {/* Active match resume banner (if user clicked Lobby while match exists) */}
         {game && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-500/35 bg-emerald-950/35 px-3.5 py-2 text-xs">
