@@ -16,6 +16,7 @@ import {
   cancelRoomSchema,
   chatMessageSchema,
   createRoomSchema,
+  formatZodErrorPtBr,
   gameActionSchema,
   joinPublicRoomSchema,
   joinRoomSchema,
@@ -404,7 +405,7 @@ export function createVobacaServer(
       if (!parsed.success) {
         emitActionError(
           socket.id,
-          parsed.error.issues[0]?.message ?? 'Dados inválidos para criar sala.',
+          formatZodErrorPtBr(parsed.error, 'Dados inválidos para criar sala.'),
           'INVALID_PAYLOAD'
         );
         return;
@@ -489,8 +490,10 @@ export function createVobacaServer(
       if (!parsed.success) {
         emitActionError(
           socket.id,
-          parsed.error.issues[0]?.message ??
-            'Dados inválidos para entrar na sala.',
+          formatZodErrorPtBr(
+            parsed.error,
+            'Dados inválidos para entrar na sala.'
+          ),
           'INVALID_PAYLOAD'
         );
         return;
@@ -526,8 +529,10 @@ export function createVobacaServer(
       if (!parsed.success) {
         emitActionError(
           socket.id,
-          parsed.error.issues[0]?.message ??
-            'Dados inválidos para entrar na mesa pública.',
+          formatZodErrorPtBr(
+            parsed.error,
+            'Dados inválidos para entrar na mesa pública.'
+          ),
           'INVALID_PAYLOAD'
         );
         return;

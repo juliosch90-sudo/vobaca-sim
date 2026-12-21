@@ -28,25 +28,54 @@ export interface RoomChatMessage {
 }
 
 export const chatMessageSchema = z.object({
-  text: z.string().max(500),
+  text: z
+    .string({ error: 'Mensagem inválida.' })
+    .max(500, { error: 'Mensagem muito longa.' }),
 });
 
 const deckEntrySchema = z.object({
-  cardId: z.string().trim().min(1).max(64),
-  count: z.number().int().min(1).max(40),
+  cardId: z
+    .string({ error: 'Carta inválida no baralho.' })
+    .trim()
+    .min(1, { error: 'Carta inválida no baralho.' })
+    .max(64, { error: 'Carta inválida no baralho.' }),
+  count: z
+    .number({ error: 'Quantidade inválida no baralho.' })
+    .int({ error: 'Quantidade inválida no baralho.' })
+    .min(1, { error: 'Quantidade inválida no baralho.' })
+    .max(40, { error: 'O baralho precisa ter exatamente 40 cartas.' }),
 });
 
 export const onlineDeckSchema = z.object({
-  name: z.string().trim().min(1).max(80),
-  entries: z.array(deckEntrySchema).min(1).max(80),
+  name: z
+    .string({ error: 'Nome do baralho inválido.' })
+    .trim()
+    .min(1, { error: 'Nome do baralho inválido.' })
+    .max(80, { error: 'Nome do baralho muito longo.' }),
+  entries: z
+    .array(deckEntrySchema, { error: 'Baralho inválido.' })
+    .min(1, { error: 'O baralho precisa ter exatamente 40 cartas.' })
+    .max(80, { error: 'Baralho inválido.' }),
 });
 
 export const createRoomSchema = z
   .object({
-    nickname: z.string().max(120).optional(),
-    hostName: z.string().max(120).optional(),
-    isPublic: z.boolean().optional().default(false),
-    roomName: z.string().max(120).optional(),
+    nickname: z
+      .string({ error: 'Apelido inválido.' })
+      .max(120, { error: 'Apelido muito longo.' })
+      .optional(),
+    hostName: z
+      .string({ error: 'Apelido inválido.' })
+      .max(120, { error: 'Apelido muito longo.' })
+      .optional(),
+    isPublic: z
+      .boolean({ error: 'Visibilidade da sala inválida.' })
+      .optional()
+      .default(false),
+    roomName: z
+      .string({ error: 'Nome da sala inválido.' })
+      .max(120, { error: 'Nome da sala muito longo.' })
+      .optional(),
     tag: z.unknown().optional(),
     deck: onlineDeckSchema,
   })
@@ -60,19 +89,31 @@ export const createRoomSchema = z
 
 export const joinRoomSchema = z.object({
   roomCode: z
-    .string()
+    .string({ error: 'O código da sala deve ter 6 caracteres.' })
     .trim()
     .toUpperCase()
     .regex(/^[A-Z0-9]{6}$/, 'O código da sala deve ter 6 caracteres.'),
-  nickname: z.string().trim().min(1, 'Informe um apelido.').max(120),
+  nickname: z
+    .string({ error: 'Apelido inválido.' })
+    .trim()
+    .min(1, 'Informe um apelido.')
+    .max(120, 'Apelido muito longo.'),
   deck: onlineDeckSchema,
 });
 
 export const joinPublicRoomSchema = z
   .object({
-    publicId: z.string().uuid('Identificador de mesa inválido.'),
-    playerName: z.string().max(120).optional(),
-    nickname: z.string().max(120).optional(),
+    publicId: z
+      .string({ error: 'Identificador de mesa inválido.' })
+      .uuid('Identificador de mesa inválido.'),
+    playerName: z
+      .string({ error: 'Apelido inválido.' })
+      .max(120, { error: 'Apelido muito longo.' })
+      .optional(),
+    nickname: z
+      .string({ error: 'Apelido inválido.' })
+      .max(120, { error: 'Apelido muito longo.' })
+      .optional(),
     deck: onlineDeckSchema,
   })
   .refine(
@@ -151,3 +192,50 @@ export const gameActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('PASS_OR_LOST') }),
   z.object({ type: z.literal('CONCEDE') }),
 ]);
+
+const ENGLISH_ZOD_PREFIXES = [
+  'Invalid input',
+  'Invalid ',
+  'Too big',
+  'Too small',
+  'Expected ',
+  'Required',
+  'Unrecognized',
+  'String must',
+  'Number must',
+  'Array must',
+];
+
+export function formatZodErrorPtBr(error: z.ZodError, fallback: string): string {
+  const issue = error.issues[0];
+  if (!issue) return fallback;
+
+  const rawMsg = issue.message?.trim() ?? '';
+  const isDefaultEnglish =
+    rawMsg.length === 0 ||
+    ENGLISH_ZOD_PREFIXES.some((prefix) => rawMsg.startsWith(prefix));
+
+  if (!isDefaultEnglish) {
+    return rawMsg;
+  }
+
+  const path = issue.path.map(String);
+  if (path.includes('cardId')) return 'Carta inválida no baralho.';
+  if (path.includes('count')) return 'O baralho precisa ter exatamente 40 cartas.';
+  if (path.includes('entries') || path[0] === 'deck') {
+    return 'Baralho inválido. O baralho precisa ter exatamente 40 cartas e no máximo 8 Eventos.';
+  }
+  if (
+    path.includes('nickname') ||
+    path.includes('hostName') ||
+    path.includes('playerName')
+  ) {
+    return 'Apelido inválido.';
+  }
+  if (path.includes('roomName')) return 'Nome da sala inválido.';
+  if (path.includes('roomCode')) return 'O código da sala deve ter 6 caracteres.';
+  if (path.includes('publicId')) return 'Identificador de mesa inválido.';
+  if (path.includes('text')) return 'Mensagem inválida.';
+
+  return fallback;
+}

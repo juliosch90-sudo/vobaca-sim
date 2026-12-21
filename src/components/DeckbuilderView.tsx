@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import {
   DECK_SIZE,
   exportDeckAsJson,
@@ -165,9 +166,9 @@ export function DeckbuilderView() {
   }
 
   return (
-    <div className="flex h-[calc(100vh-56px)] flex-col overflow-hidden lg:flex-row">
+    <div className="flex h-full flex-col overflow-y-auto lg:h-[calc(100vh-56px)] lg:flex-row lg:overflow-hidden">
       {/* LEFT: Card Pool */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col lg:overflow-hidden">
         <div className="border-b border-slate-800 bg-slate-900/80 p-3">
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-6">
             <input
@@ -241,7 +242,7 @@ export function DeckbuilderView() {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3">
+        <div className="max-h-[55vh] overflow-y-auto p-3 lg:max-h-none lg:flex-1">
           <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6">
             {filteredPool.map((card) => {
               const inDeck = countByCardId.get(card.id) ?? 0;
@@ -307,7 +308,7 @@ export function DeckbuilderView() {
       </div>
 
       {/* CENTER-RIGHT: Active Deck Editor Panel */}
-      <div className="flex w-full shrink-0 flex-col border-l border-slate-800 bg-slate-900/60 lg:w-80 xl:w-96">
+      <div className="flex w-full shrink-0 flex-col border-t border-slate-800 bg-slate-900/60 lg:w-80 lg:border-l lg:border-t-0 xl:w-96">
         <div className="space-y-2.5 border-b border-slate-800 p-3">
           <div className="flex items-center justify-between gap-2">
             <select
@@ -317,7 +318,6 @@ export function DeckbuilderView() {
             >
               {decks.map((d) => (
                 <option key={d.id} value={d.id}>
-                  {d.isPrebuilt ? '★ ' : ''}
                   {d.name}
                 </option>
               ))}
@@ -413,7 +413,11 @@ export function DeckbuilderView() {
               data-testid="deckbuilder-manual-skill-note"
               className="rounded-lg border border-amber-500/35 bg-amber-950/30 p-2 text-[10px] text-amber-200"
             >
-              ⚠️ Contém{' '}
+              <AlertTriangle
+                className="mr-1 inline h-3.5 w-3.5 shrink-0 align-text-bottom text-amber-300"
+                strokeWidth={1.75}
+              />
+              Contém{' '}
               <strong>{manualSkillCardsInDeck.length} carta(s)</strong> com{' '}
               <strong>Skill Manual</strong> (no modo Online o ajuste manual é
               desativado).

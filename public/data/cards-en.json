@@ -785,7 +785,7 @@
   {
     "id": "HV-D02-012-EN",
     "cardNo": "HV-D02-012-EN",
-    "name": "THEN YOU JUST BEAT THEM OVER THE HEAD WITH A REGULAR ATTACK.　THAT'S THE ONLY WAY.",
+    "name": "THEN YOU JUST BEAT THEM OVER THE HEAD WITH A REGULAR ATTACK. THAT'S THE ONLY WAY.",
     "set": "HV-D02-EN",
     "setName": "HAIKYU!! VOBACA!! BREAK Starter Deck - Nekoma High School",
     "rarity": "D",
@@ -4252,7 +4252,7 @@
       "attack": null,
       "block": null
     },
-    "skillText": "[Receive]\n[Turn 1]  Karasuno characters in your Receive Area gets +2 Receive Point. If that character is “Yu Nishinoya,” draw 1 card.",
+    "skillText": "[Receive]\n[Turn 1] Karasuno characters in your Receive Area gets +2 Receive Point. If that character is “Yu Nishinoya,” draw 1 card.",
     "annotation": "[Turn 1]: During this turn, your cards with the same name as this card cannot use their ability.",
     "illustrator": "ako",
     "imageUrl": "https://www.takaratomy.co.jp/products/haikyuvobacabreak/english/cardlist/card/HV-P01-077-EN-C.webp",
@@ -4700,7 +4700,7 @@
   {
     "id": "HV-P01-090-EN",
     "cardNo": "HV-P01-090-EN",
-    "name": "THAT MOMENT.　IT'S ABOUT WHETHER YOU HAVE IT...OR YOU DON'T.",
+    "name": "THAT MOMENT. IT'S ABOUT WHETHER YOU HAVE IT...OR YOU DON'T.",
     "set": "HV-P01-EN",
     "setName": "HAIKYU!! VOBACA!! BREAK Booster Pack The Dumpster Battle",
     "rarity": "UC",
@@ -5383,7 +5383,7 @@
       "attack": 3,
       "block": 0
     },
-    "skillText": "[Enter][Serve Area]\nIf you have 4 or more Karasuno Event cards in your Event Area, this character gets +2 Serve Point. If you have 6 or more,  it gets an additional +1 Serve Point.",
+    "skillText": "[Enter][Serve Area]\nIf you have 4 or more Karasuno Event cards in your Event Area, this character gets +2 Serve Point. If you have 6 or more, it gets an additional +1 Serve Point.",
     "annotation": null,
     "illustrator": "雷蔵",
     "imageUrl": "https://www.takaratomy.co.jp/products/haikyuvobacabreak/english/cardlist/card/HV-P02-014-EN-C.webp",
@@ -5441,7 +5441,7 @@
       "attack": 0,
       "block": 0
     },
-    "skillText": "[Enter][Set Area]\nYou may pay 3 Guts to use this skill. Draw 1 card. This character gets +2 Set Point. In addition, if this character entered by the ability of \"PERFECTO!\", during your opponent's next turn, your opponent cannot use their  [Deflection (N)] ability or [Receive Phase][Hand] ability.",
+    "skillText": "[Enter][Set Area]\nYou may pay 3 Guts to use this skill. Draw 1 card. This character gets +2 Set Point. In addition, if this character entered by the ability of \"PERFECTO!\", during your opponent's next turn, your opponent cannot use their [Deflection (N)] ability or [Receive Phase][Hand] ability.",
     "annotation": null,
     "illustrator": "JSK",
     "imageUrl": "https://www.takaratomy.co.jp/products/haikyuvobacabreak/english/cardlist/card/HV-P02-016-EN-SR.webp",
@@ -5470,7 +5470,7 @@
       "attack": 0,
       "block": 0
     },
-    "skillText": "[Enter][Set Area]\nYou may pay 3 Guts to use this skill. Draw 1 card. This character gets +2 Set Point. In addition, if this character entered by the ability of \"PERFECTO!\", during your opponent's next turn, your opponent cannot use their  [Deflection (N)] ability or [Receive Phase][Hand] ability.",
+    "skillText": "[Enter][Set Area]\nYou may pay 3 Guts to use this skill. Draw 1 card. This character gets +2 Set Point. In addition, if this character entered by the ability of \"PERFECTO!\", during your opponent's next turn, your opponent cannot use their [Deflection (N)] ability or [Receive Phase][Hand] ability.",
     "annotation": null,
     "illustrator": "古舘 春一",
     "imageUrl": "https://www.takaratomy.co.jp/products/haikyuvobacabreak/english/cardlist/card/HV-P02-016-EN-SRP.webp",
@@ -8138,7 +8138,7 @@
       "attack": null,
       "block": null
     },
-    "skillText": "[Attack]\nDraw 1 card. If the character in  your Set Area is “Atsumu Miya” and the character in your Attack Area is “Osamu Miya,” you may use all of the following skills.\n▶ Play up to 1 “Atsumu Miya” Guts into your Set Area.\n▶ Play up to 1 “Osamu Miya” Guts into your Attack Area.\n▶ 1 parameter of one of your Inarizaki characters gets +1.",
+    "skillText": "[Attack]\nDraw 1 card. If the character in your Set Area is “Atsumu Miya” and the character in your Attack Area is “Osamu Miya,” you may use all of the following skills.\n▶ Play up to 1 “Atsumu Miya” Guts into your Set Area.\n▶ Play up to 1 “Osamu Miya” Guts into your Attack Area.\n▶ 1 parameter of one of your Inarizaki characters gets +1.",
     "annotation": null,
     "illustrator": "古舘 春一",
     "imageUrl": "https://www.takaratomy.co.jp/products/haikyuvobacabreak/english/cardlist/card/HV-P02-087-EN-RP.webp",

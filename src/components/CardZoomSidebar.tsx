@@ -190,7 +190,7 @@ export function CardZoomSidebar({ showLog = false }: { showLog?: boolean }) {
   }
 
   return (
-    <aside className="flex h-full w-full flex-col border-l border-white/[0.08] bg-[#0d1017] lg:w-76 xl:w-[320px]">
+    <aside className="flex w-full shrink-0 flex-col border-t border-white/[0.08] bg-[#0d1017] lg:h-full lg:w-76 lg:border-l lg:border-t-0 xl:w-[320px]">
       {/* EXPANDED CARD INSPECTOR */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3">
         <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2">

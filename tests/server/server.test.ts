@@ -287,13 +287,38 @@ describe('Fase 2 — Servidor Online Autorizado, Fog of War, Zero Trust e Recone
     await cancelHostP;
     host.disconnect();
 
-    // 4. Malformed payloads (null, missing fields, wrong types)
-    for (const bad of [null, undefined, 12345, {}, { nickname: '' }]) {
+    // 4. Malformed payloads (null, missing fields, wrong types) MUST return clean PT-BR messages (never English Zod defaults)
+    const englishZodRe = /^(Invalid input|Too big|Too small|Expected |Required|Unrecognized)/i;
+    for (const bad of [
+      null,
+      undefined,
+      12345,
+      {},
+      { nickname: '' },
+      { nickname: 12345, deck: toPayload(0) },
+      { nickname: 'Host', roomName: 'A'.repeat(200), deck: toPayload(0) },
+      {
+        nickname: 'Host41',
+        deck: { name: '41', entries: [{ cardId: 'HV-D01-001-EN', count: 41 }] },
+      },
+    ]) {
       const errP = waitForEvent<ActionErrorPayload>(c, 'action_error');
       c.emit('create_room', bad);
       const err = await errP;
       expect(err.code).toBe('INVALID_PAYLOAD');
+      expect(err.message).not.toMatch(englishZodRe);
     }
+
+    const badPublicP = waitForEvent<ActionErrorPayload>(c, 'action_error');
+    c.emit('join_public_room', {
+      publicId: '../../etc/passwd',
+      nickname: 'Guest',
+      deck: toPayload(0),
+    });
+    const badPublic = await badPublicP;
+    expect(badPublic.code).toBe('INVALID_PAYLOAD');
+    expect(badPublic.message).toContain('Identificador de mesa inválido');
+    expect(badPublic.message).not.toMatch(englishZodRe);
 
     // 5. Malformed game_action must NOT crash server
     const badActP = waitForEvent<ActionErrorPayload>(c, 'action_error');

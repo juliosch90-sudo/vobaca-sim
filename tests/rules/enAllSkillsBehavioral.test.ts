@@ -567,51 +567,208 @@ describe('Auditoria comportamental e semântica completa das 344 cartas EN', () 
     }
   });
 
-  it('Filtros multi-nome do Drop (HV-P02-089-EN e HV-PR-029-EN) sem bug de vírgula e com descarte condicional', () => {
-    // HV-P02-089-EN: recovers 1 Atsumu + 1 Osamu + 1 Miya Twins (3) -> prompts discard 1!
-    let st = baseMatch();
-    const p1 = st.players.p1;
-    const atsumu = makeInst('HV-D03-001-EN', p1.deck[0].uid);
-    const osamu = makeInst('HV-D03-002-EN', p1.deck[1].uid);
-    const twins = makeInst('HV-P02-077-EN', p1.deck[2].uid);
+  it('Filtros multi-nome do Drop (HV-P02-089-EN e HV-PR-029-EN): seleção interativa 1/2/3 cartas, escolha de versão e descarte condicional', () => {
     const ev89 = cardMap.get('HV-P02-089-EN')!;
-    st = {
-      ...st,
-      phase: 'RECEIVE',
-      activePlayer: 'p1',
-      players: {
-        ...st.players,
-        p1: { ...p1, deck: p1.deck.slice(3), dropArea: [atsumu, osamu, twins] },
-      },
-    };
-    const handBefore = st.players.p1.hand.length;
-    st = enqueueTriggerEffects(st, 'p1', ev89, 'ON_PLAY');
-    expect(st.players.p1.hand.length).toBe(handBefore + 3);
-    expect(st.pendingPrompt?.type).toBe('SELECT_FROM_HAND');
-    st = resolvePendingPrompt(st, { type: 'SELECT_CARDS', selectedUids: [st.players.p1.hand[0].uid] });
-    expect(st.players.p1.hand.length).toBe(handBefore + 2);
-    assertCardConservation(st);
+    const atsumuAltCard = findCardBy(
+      (c) => c.name === 'Atsumu Miya' && c.id !== 'HV-D03-001-EN'
+    );
 
-    // HV-PR-029-EN: recovers BOTH Shoyo Hinata and Tobio Kageyama (2 cards!)
-    let st2 = baseMatch();
-    const p1b = st2.players.p1;
-    const hinata = makeInst('HV-D01-001-EN', p1b.deck[0].uid);
-    const kage = makeInst('HV-D01-002-EN', p1b.deck[1].uid);
-    const ev29 = cardMap.get('HV-PR-029-EN')!;
-    st2 = {
-      ...st2,
-      phase: 'RECEIVE',
-      activePlayer: 'p1',
-      players: {
-        ...st2.players,
-        p1: { ...p1b, deck: p1b.deck.slice(2), dropArea: [hinata, kage] },
-      },
+    const buildDrop89 = () => {
+      let st = baseMatch();
+      const p1 = st.players.p1;
+      const atsumu1 = makeInst('HV-D03-001-EN', p1.deck[0].uid);
+      const atsumu2: CardInstance = { uid: p1.deck[1].uid, card: atsumuAltCard };
+      const osamu = makeInst('HV-D03-002-EN', p1.deck[2].uid);
+      const twins = makeInst('HV-P02-077-EN', p1.deck[3].uid);
+      st = {
+        ...st,
+        phase: 'RECEIVE',
+        activePlayer: 'p1',
+        players: {
+          ...st.players,
+          p1: {
+            ...p1,
+            deck: p1.deck.slice(4),
+            dropArea: [atsumu1, atsumu2, osamu, twins],
+          },
+        },
+      };
+      return { st, atsumu1, atsumu2, osamu, twins };
     };
-    const hBefore2 = st2.players.p1.hand.length;
-    st2 = enqueueTriggerEffects(st2, 'p1', ev29, 'ON_PLAY');
-    expect(st2.players.p1.hand.length).toBe(hBefore2 + 2);
-    expect(st2.pendingPrompt).toBeNull();
-    assertCardConservation(st2);
+
+    // 1) Pick 1 card (specifically the 2nd version of Atsumu) -> NO discard prompt!
+    {
+      const { st: base, atsumu2 } = buildDrop89();
+      const handBefore = base.players.p1.hand.length;
+      let st = enqueueTriggerEffects(base, 'p1', ev89, 'ON_PLAY');
+      expect(st.pendingPrompt?.type).toBe('SELECT_FROM_DROP');
+      if (st.pendingPrompt?.type === 'SELECT_FROM_DROP') {
+        expect(st.pendingPrompt.uniqueByName).toBe(true);
+        expect(st.pendingPrompt.minPick).toBe(0);
+        expect(st.pendingPrompt.maxPick).toBe(3);
+      }
+      st = resolvePendingPrompt(st, {
+        type: 'SELECT_CARDS',
+        selectedUids: [atsumu2.uid],
+      });
+      expect(st.pendingPrompt).toBeNull();
+      expect(st.players.p1.hand.length).toBe(handBefore + 1);
+      expect(st.players.p1.hand.some((c) => c.card.id === atsumuAltCard.id)).toBe(true);
+      assertCardConservation(st);
+    }
+
+    // 2) Pick 2 cards -> NO discard prompt! Also verifies duplicate-name payload is deduplicated.
+    {
+      const { st: base, atsumu1, atsumu2, osamu } = buildDrop89();
+      const handBefore = base.players.p1.hand.length;
+      let st = enqueueTriggerEffects(base, 'p1', ev89, 'ON_PLAY');
+      expect(st.pendingPrompt?.type).toBe('SELECT_FROM_DROP');
+      // Even if a forged payload sends both Atsumu copies + Osamu, only 1 Atsumu + 1 Osamu (2 cards) are taken!
+      st = resolvePendingPrompt(st, {
+        type: 'SELECT_CARDS',
+        selectedUids: [atsumu1.uid, atsumu2.uid, osamu.uid],
+      });
+      expect(st.pendingPrompt).toBeNull();
+      expect(st.players.p1.hand.length).toBe(handBefore + 2);
+      assertCardConservation(st);
+    }
+
+    // 3) Pick 3 distinct names (choosing 2nd Atsumu + Osamu + Miya Twins) -> triggers mandatory discard 1!
+    {
+      const { st: base, atsumu2, osamu, twins } = buildDrop89();
+      const handBefore = base.players.p1.hand.length;
+      let st = enqueueTriggerEffects(base, 'p1', ev89, 'ON_PLAY');
+      expect(st.pendingPrompt?.type).toBe('SELECT_FROM_DROP');
+      st = resolvePendingPrompt(st, {
+        type: 'SELECT_CARDS',
+        selectedUids: [atsumu2.uid, osamu.uid, twins.uid],
+      });
+      expect(st.players.p1.hand.length).toBe(handBefore + 3);
+      expect(st.pendingPrompt?.type).toBe('SELECT_FROM_HAND');
+      st = resolvePendingPrompt(st, {
+        type: 'SELECT_CARDS',
+        selectedUids: [st.players.p1.hand[0].uid],
+      });
+      expect(st.pendingPrompt).toBeNull();
+      expect(st.players.p1.hand.length).toBe(handBefore + 2);
+      assertCardConservation(st);
+    }
+
+    // 4) HV-PR-029-EN: chooses specific version of Shoyo Hinata and Tobio Kageyama when multiple versions exist in Drop
+    {
+      let st2 = baseMatch();
+      const p1b = st2.players.p1;
+      const hinata1 = makeInst('HV-D01-001-EN', p1b.deck[0].uid);
+      const hinataAltDef = findCardBy(
+        (c) => c.name === 'Shoyo Hinata' && c.id !== 'HV-D01-001-EN'
+      );
+      const hinata2: CardInstance = { uid: p1b.deck[1].uid, card: hinataAltDef };
+      const kage1 = makeInst('HV-D01-002-EN', p1b.deck[2].uid);
+      const kageAltDef = findCardBy(
+        (c) => c.name === 'Tobio Kageyama' && c.id !== 'HV-D01-002-EN'
+      );
+      const kage2: CardInstance = { uid: p1b.deck[3].uid, card: kageAltDef };
+      const ev29 = cardMap.get('HV-PR-029-EN')!;
+      st2 = {
+        ...st2,
+        phase: 'RECEIVE',
+        activePlayer: 'p1',
+        players: {
+          ...st2.players,
+          p1: {
+            ...p1b,
+            deck: p1b.deck.slice(4),
+            dropArea: [hinata1, hinata2, kage1, kage2],
+          },
+        },
+      };
+      const hBefore2 = st2.players.p1.hand.length;
+      st2 = enqueueTriggerEffects(st2, 'p1', ev29, 'ON_PLAY');
+      expect(st2.pendingPrompt?.type).toBe('SELECT_FROM_DROP');
+      st2 = resolvePendingPrompt(st2, {
+        type: 'SELECT_CARDS',
+        selectedUids: [hinata2.uid, kage2.uid],
+      });
+      expect(st2.players.p1.hand.length).toBe(hBefore2 + 2);
+      expect(st2.players.p1.hand.some((c) => c.card.id === hinataAltDef.id)).toBe(true);
+      expect(st2.players.p1.hand.some((c) => c.card.id === kageAltDef.id)).toBe(true);
+      expect(st2.pendingPrompt).toBeNull();
+      assertCardConservation(st2);
+    }
+  });
+
+  it('Registra mensagem clara no LOG quando custo obrigatório de [Enter] não pode ser pago (HV-P02-024-EN e HV-P01-035-EN)', () => {
+    // 1) HV-P02-024-EN Shinsuke Kita without 3 Guts in Receive Area
+    {
+      let st = baseMatch();
+      const p1 = st.players.p1;
+      const kita = makeInst('HV-P02-024-EN', p1.hand[0].uid);
+      st = {
+        ...st,
+        phase: 'RECEIVE',
+        activePlayer: 'p1',
+        incomingOffense: 3,
+        incomingSource: 'SERVE',
+        playedCharacterThisPhase: false,
+        logs: [],
+        players: {
+          ...st.players,
+          p1: {
+            ...p1,
+            hand: [kita, ...p1.hand.slice(1)],
+            court: { ...p1.court, receive: [] },
+          },
+        },
+      };
+      st = playCardFromHand(st, 'p1', kita.uid);
+      expect(st.pendingPrompt).toBeNull();
+      expect(
+        st.logs.some(
+          (l) =>
+            l.message.includes('Shinsuke Kita') &&
+            l.message.includes('custo obrigatório indisponível') &&
+            l.message.includes('3 Guts')
+        )
+      ).toBe(true);
+    }
+
+    // 2) HV-P01-035-EN Hajime Iwaizumi without any Aoba Johsai card in hand to discard
+    {
+      let st = baseMatch();
+      const p1 = st.players.p1;
+      const iwa = makeInst('HV-P01-035-EN', p1.hand[0].uid);
+      const karasunoCard = makeInst('HV-D01-003-EN', p1.hand[1].uid);
+      st = {
+        ...st,
+        phase: 'ATTACK',
+        activePlayer: 'p1',
+        playedCharacterThisPhase: false,
+        logs: [],
+        players: {
+          ...st.players,
+          p1: {
+            ...p1,
+            hand: [iwa, karasunoCard],
+            court: {
+              ...p1.court,
+              toss: [makeInst('HV-D01-002-EN', p1.deck[0].uid)],
+              attack: [],
+            },
+            deck: p1.deck.slice(1),
+          },
+        },
+      };
+      st = playCardFromHand(st, 'p1', iwa.uid);
+      expect(st.pendingPrompt).toBeNull();
+      expect(
+        st.logs.some(
+          (l) =>
+            l.message.includes('Hajime Iwaizumi') &&
+            l.message.includes('custo obrigatório indisponível') &&
+            l.message.includes('Aoba Johsai')
+        )
+      ).toBe(true);
+    }
   });
 
   it('Regressões negativas e condicionais EN: custos, condições, travas de turno e [Turn 1]', () => {

@@ -4303,53 +4303,73 @@ export function processActionQueue(
         state = { ...state, logs };
         continue;
       }
-      const nextDrop = [...player.dropArea];
-      const added: CardInstance[] = [];
-      for (const targetName of action.names) {
-        const idx = nextDrop.findIndex(
-          (c) => c.card.name.toLowerCase() === targetName.toLowerCase()
-        );
-        if (idx >= 0) {
-          added.push(nextDrop[idx]);
-          nextDrop.splice(idx, 1);
-        }
-      }
-      if (added.length > 0) {
-        const updatedPlayer: PlayerState = {
-          ...player,
-          dropArea: nextDrop,
-          hand: [...player.hand, ...added],
-        };
+
+      const targetNamesLower = new Set(
+        action.names.map((n) => n.toLowerCase())
+      );
+      const candidates = [...player.dropArea];
+      const matchingCards = candidates.filter((c) =>
+        targetNamesLower.has(c.card.name.toLowerCase())
+      );
+      const matchingUids = matchingCards.map((c) => c.uid);
+
+      if (matchingUids.length === 0) {
         const logs = appendEffectLog(
           state.logs,
           state.setNumber,
           state.phase,
           playerId,
-          `[Descarte→Mão] ${sourceCard.name}: recuperou ${added.map((c) => c.card.name).join(', ')}.`
+          `[Descarte] ${sourceCard.name}: Nenhuma carta elegível (${action.names.join(', ')}) no Descarte.`
         );
-        const followUps: QueuedEffectItem[] =
-          action.onCountReached && added.length >= action.onCountReached.count
-            ? action.onCountReached.actions.map((sub) => ({
-                id: nextEffectId('oneper'),
-                playerId,
-                sourceCard,
-                sourceZone,
-                trigger: head.trigger,
-                action: sub,
-              }))
-            : [];
-        state = applyMillOnNonDrawAdd(
-          {
-            ...state,
-            players: { ...state.players, [playerId]: updatedPlayer },
-            actionQueue: [...followUps, ...state.actionQueue],
-            logs,
-          },
-          playerId,
-          added.length
+        state = { ...state, logs };
+        continue;
+      }
+
+      const distinctNames = new Set(
+        matchingCards.map((c) => c.card.name.toLowerCase())
+      );
+      const maxPick = Math.min(action.names.length, distinctNames.size);
+      const discardNote = action.onCountReached
+        ? ` Se recuperar ${action.onCountReached.count} cartas, descarte 1 carta da mão.`
+        : '';
+
+      const prompt: PendingPrompt = {
+        promptId: nextEffectId('prompt'),
+        type: 'SELECT_FROM_DROP',
+        playerId,
+        sourceCard,
+        title: `${sourceCard.name} — Recuperar do Descarte`,
+        description: `Escolha até 1 de cada (${action.names.join(', ')}) no Descarte para a mão.${discardNote}`,
+        filterLabel: `${action.names.join(' / ')} (máx. 1 por nome)`,
+        candidateCards: candidates,
+        matchingUids,
+        minPick: 0,
+        maxPick,
+        destination: 'hand',
+        uniqueByName: true,
+        onCountReached: action.onCountReached,
+      };
+
+      state = { ...state, pendingPrompt: prompt };
+
+      if (player.isBot) {
+        const pickedUids: string[] = [];
+        const pickedNames = new Set<string>();
+        for (const c of matchingCards) {
+          const nm = c.card.name.toLowerCase();
+          if (pickedNames.has(nm)) continue;
+          pickedNames.add(nm);
+          pickedUids.push(c.uid);
+          if (pickedUids.length >= maxPick) break;
+        }
+        return resolvePendingPrompt(
+          state,
+          { type: 'SELECT_CARDS', selectedUids: pickedUids },
+          rng
         );
       }
-      continue;
+
+      return state;
     }
 
     if (action.type === 'ENTER_GUTS_BY_FILTER_TO_ZONE') {
@@ -4955,7 +4975,7 @@ export function processActionQueue(
           state.setNumber,
           state.phase,
           playerId,
-          `[Skill] ${sourceCard.name} pulada automaticamente (${reason}).`
+          `[Skill] Habilidade de ${sourceCard.name} ignorada: custo obrigatório indisponível (${reason}).`
         );
         state = { ...state, logs };
         continue;
@@ -5157,11 +5177,22 @@ export function resolvePendingPrompt(
 
   if (prompt.type === 'SELECT_FROM_DROP' && response.type === 'SELECT_CARDS') {
     const allowedSet = new Set(prompt.matchingUids);
-    const chosenSet = new Set(
-      response.selectedUids
-        .filter((uid) => allowedSet.has(uid))
-        .slice(0, prompt.maxPick)
-    );
+    const dropByUid = new Map(player.dropArea.map((c) => [c.uid, c]));
+    const chosenList: string[] = [];
+    const seenNames = new Set<string>();
+    for (const uid of response.selectedUids) {
+      if (!allowedSet.has(uid) || chosenList.includes(uid)) continue;
+      const inst = dropByUid.get(uid);
+      if (!inst) continue;
+      if (prompt.uniqueByName) {
+        const nm = inst.card.name.toLowerCase();
+        if (seenNames.has(nm)) continue;
+        seenNames.add(nm);
+      }
+      chosenList.push(uid);
+      if (chosenList.length >= prompt.maxPick) break;
+    }
+    const chosenSet = new Set(chosenList);
 
     const chosenCards = player.dropArea.filter((c) => chosenSet.has(c.uid));
     const remainingDrop = player.dropArea.filter((c) => !chosenSet.has(c.uid));
@@ -5227,16 +5258,29 @@ export function resolvePendingPrompt(
       `[Descarte] ${prompt.sourceCard.name}: Recuperou ${chosenCards.map((c) => c.card.name).join(', ') || '0 cartas'} → Mão.`
     );
 
-    const afterDrop = applyMillOnNonDrawAdd(
-      {
-        ...state,
-        players: { ...state.players, [prompt.playerId]: updatedPlayer },
-        pendingPrompt: null,
-        logs,
-      },
-      prompt.playerId,
-      chosenCards.length
-    );
+    const followUps: QueuedEffectItem[] =
+      prompt.onCountReached && chosenCards.length >= prompt.onCountReached.count
+        ? prompt.onCountReached.actions.map((sub) => ({
+            id: nextEffectId('dropfollow'),
+            playerId: prompt.playerId,
+            sourceCard: prompt.sourceCard,
+            trigger: 'ON_PLAY',
+            action: sub,
+          }))
+        : [];
+
+    const baseNext: GameState = {
+      ...state,
+      players: { ...state.players, [prompt.playerId]: updatedPlayer },
+      actionQueue: [...followUps, ...state.actionQueue],
+      pendingPrompt: null,
+      logs,
+    };
+
+    const afterDrop =
+      chosenCards.length > 0
+        ? applyMillOnNonDrawAdd(baseNext, prompt.playerId, chosenCards.length)
+        : baseNext;
 
     return processActionQueue(afterDrop, rng);
   }

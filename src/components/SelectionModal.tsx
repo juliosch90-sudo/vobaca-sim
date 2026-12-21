@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Zap } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import type { CardInstance } from '../types/game';
 
@@ -21,7 +22,15 @@ export function SelectionModal() {
 
   if (!prompt) return null;
 
-  const handleToggleCard = (uid: string, maxPick: number) => {
+  const uniqueByName =
+    prompt.type === 'SELECT_FROM_DROP' && Boolean(prompt.uniqueByName);
+
+  const handleToggleCard = (
+    uid: string,
+    maxPick: number,
+    cardName?: string,
+    allCards?: CardInstance[]
+  ) => {
     setSelectedUids((prev) => {
       if (prev.includes(uid)) {
         return prev.filter((id) => id !== uid);
@@ -29,10 +38,18 @@ export function SelectionModal() {
       if (maxPick === 1) {
         return [uid];
       }
-      if (prev.length >= maxPick) {
-        return prev;
+      let base = prev;
+      if (uniqueByName && cardName && allCards) {
+        const targetLower = cardName.toLowerCase();
+        const byUid = new Map(allCards.map((c) => [c.uid, c]));
+        base = prev.filter(
+          (id) => byUid.get(id)?.card.name.toLowerCase() !== targetLower
+        );
       }
-      return [...prev, uid];
+      if (base.length >= maxPick) {
+        return base;
+      }
+      return [...base, uid];
     });
   };
 
@@ -96,9 +113,14 @@ export function SelectionModal() {
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-extrabold text-white">
-                        {opt.id !== 'skip' ? '⚡ ' : ''}
-                        {opt.label}
+                      <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-white">
+                        {opt.id !== 'skip' && (
+                          <Zap
+                            className="h-3.5 w-3.5 shrink-0 text-amber-300"
+                            strokeWidth={1.75}
+                          />
+                        )}
+                        <span>{opt.label}</span>
                       </span>
                       {opt.disabledReason && (
                         <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-300">
@@ -246,7 +268,13 @@ export function SelectionModal() {
                   data-match={isMatch ? 'true' : 'false'}
                   data-selected={isSelected ? 'true' : 'false'}
                   onClick={() =>
-                    isMatch && handleToggleCard(inst.uid, prompt.maxPick)
+                    isMatch &&
+                    handleToggleCard(
+                      inst.uid,
+                      prompt.maxPick,
+                      inst.card.name,
+                      cardsToShow
+                    )
                   }
                   onMouseEnter={() => setHoveredCard(inst.card)}
                   onContextMenu={(e) => {

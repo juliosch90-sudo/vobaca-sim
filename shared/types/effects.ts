@@ -683,6 +683,10 @@ export type PendingPrompt =
       minPick: number;
       maxPick: number;
       destination: 'hand' | 'side-blocker';
+      /** When true, at most 1 card per distinct character/card name may be picked. */
+      uniqueByName?: boolean;
+      /** Optional follow-up actions triggered if chosenCards.length >= count. */
+      onCountReached?: { count: number; actions: EffectAction[] };
     }
   | {
       promptId: string;

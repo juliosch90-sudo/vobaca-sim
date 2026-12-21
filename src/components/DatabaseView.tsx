@@ -62,8 +62,8 @@ export function DatabaseView() {
   ]);
 
   return (
-    <div className="flex h-[calc(100vh-56px)] flex-col overflow-hidden lg:flex-row">
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+    <div className="flex h-full flex-col overflow-y-auto lg:h-[calc(100vh-56px)] lg:flex-row lg:overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col lg:overflow-hidden">
         <div className="border-b border-slate-800 bg-slate-900/80 p-3">
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-6">
             <input
@@ -123,7 +123,7 @@ export function DatabaseView() {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3">
+        <div className="flex-1 p-3 lg:overflow-y-auto">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6">
             {filteredCards.map((card) => (
               <div

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium, type Page } from 'playwright';
+import { loadServerCardDatabase } from '../../server/cardLoader.js';
 import { createVobacaServer } from '../../server/index.js';
 import type { PlayerId } from '../../shared/types/game.js';
 
@@ -710,13 +711,179 @@ async function run() {
     assertNoWsLeak('p1', telA.wsFrames, 'Context A (p1)');
     assertNoWsLeak('p2', telB.wsFrames, 'Context B (p2)');
 
+    // 8. INTERACTIVE HV-P02-089-EN DROP SELECTION + F5 MID-PROMPT RELOAD IN ONLINE PVP!
+    {
+      const { cardMap } = loadServerCardDatabase();
+      const dropActor: PlayerId = room.state.activePlayer;
+      const actorPage = dropActor === 'p1' ? pageA : pageB;
+      const ev89 = cardMap.get('HV-P02-089-EN')!;
+      const atsumu = cardMap.get('HV-D03-001-EN')!;
+      const osamu = cardMap.get('HV-D03-002-EN')!;
+      const twins = cardMap.get('HV-P02-077-EN')!;
+      const extra = cardMap.get('HV-D01-003-EN')!;
+      room.state.phase = 'RECEIVE';
+      room.state.playedCharacterThisPhase = false;
+      room.state.pendingPrompt = null;
+      room.state.actionQueue = [];
+      room.state.players[dropActor].hand = [
+        { uid: 'e2e-ev89', card: ev89 },
+        { uid: 'e2e-extra', card: extra },
+      ];
+      room.state.players[dropActor].dropArea = [
+        { uid: 'e2e-atsumu', card: atsumu },
+        { uid: 'e2e-osamu', card: osamu },
+        { uid: 'e2e-twins', card: twins },
+      ];
+      for (const s of [room.seats.p1, room.seats.p2]) {
+        if (s?.socketId) {
+          srv.io.to(s.socketId).emit('room_state', {
+            roomCode: room.roomCode,
+            seat: s.seat,
+            state: srv.roomManager.getSanitizedStateForSeat(room, s.seat)!,
+            opponentDisconnectedUntil: null,
+          });
+        }
+      }
+      await actorPage.waitForTimeout(250);
+      await actorPage
+        .locator('[data-testid="hand-card"][data-card-id="HV-P02-089-EN"]')
+        .first()
+        .click();
+      await actorPage.waitForSelector(
+        '[data-testid="selection-modal"][data-prompt-type="SELECT_FROM_DROP"]',
+        { timeout: 6000 }
+      );
+      // F5 reload right in the middle of the interactive SELECT_FROM_DROP prompt!
+      await actorPage.reload({ waitUntil: 'networkidle' });
+      await actorPage.waitForSelector(
+        '[data-testid="selection-modal"][data-prompt-type="SELECT_FROM_DROP"]',
+        { timeout: 10000 }
+      );
+      const dropChoices = actorPage.locator(
+        '[data-testid="selection-modal"] [data-testid="prompt-card"][data-match="true"]'
+      );
+      assert(
+        (await dropChoices.count()) === 3,
+        'HV-P02-089-EN deve exibir 3 opções elegíveis no Drop Area após F5'
+      );
+      // Pick all 3 -> must trigger mandatory SELECT_FROM_HAND discard prompt
+      await dropChoices.nth(0).click();
+      await dropChoices.nth(1).click();
+      await dropChoices.nth(2).click();
+      await actorPage.locator('[data-testid="prompt-confirm-btn"]').click();
+      await actorPage.waitForSelector(
+        '[data-testid="selection-modal"][data-prompt-type="SELECT_FROM_HAND"]',
+        { timeout: 6000 }
+      );
+      await actorPage
+        .locator('[data-testid="selection-modal"] [data-testid="prompt-card"][data-match="true"]')
+        .first()
+        .click();
+      await actorPage.locator('[data-testid="prompt-confirm-btn"]').click();
+      await actorPage.waitForSelector('[data-testid="selection-modal"]', {
+        state: 'detached',
+        timeout: 6000,
+      });
+    }
+
     console.log(
-      '[E2E] ✔ 4. Partida Online 2-contextos validada (link ?room=, rally completo Serve→Receive→Set→Attack→Block→Offense 0, F5 reconexão, WS Fog of War zero leaks) + screenshots 03 e 04'
+      '[E2E] ✔ 4. Partida Online 2-contextos validada (link ?room=, rally completo Serve→Receive→Set→Attack→Block→Offense 0, F5 reconexão + F5 mid-prompt HV-P02-089-EN, WS Fog of War zero leaks) + screenshots 03 e 04'
     );
     passedChecks++;
 
     await ctxA.close();
     await ctxB.close();
+
+    // =========================================================================
+    // 5. RESPONSIVIDADE BASE DE CARTAS & DECKBUILDER (< 1024px e >= 1024px)
+    // =========================================================================
+    const responsiveViewports = [
+      { name: '390x844', width: 390, height: 844 },
+      { name: '844x390', width: 844, height: 390 },
+      { name: '768x1024', width: 768, height: 1024 },
+      { name: '1024x768', width: 1024, height: 768 },
+      { name: '1280x720', width: 1280, height: 720 },
+    ];
+    for (const vp of responsiveViewports) {
+      const rCtx = await browser.newContext({
+        viewport: { width: vp.width, height: vp.height },
+      });
+      const rPage = await rCtx.newPage();
+      const rTel = attachTelemetry(rPage, `Resp-${vp.name}`);
+      allTelemetries.push(rTel);
+
+      await rPage.goto(baseUrl, { waitUntil: 'networkidle' });
+      await rPage.waitForSelector('[data-testid="start-match-btn"]', {
+        timeout: 15000,
+      });
+
+      // Base de Cartas: grid tall & first card image clickable (not covered by aside)
+      await rPage.getByRole('button', { name: /Base de Cartas/i }).click();
+      await rPage.waitForTimeout(350);
+      const dbMetrics = await rPage.evaluate(() => {
+        const overflow =
+          document.documentElement.scrollWidth - window.innerWidth;
+        const img = document.querySelector<HTMLImageElement>(
+          'img[src*="/cards/"]'
+        );
+        const r = img?.getBoundingClientRect();
+        let topTag = 'none';
+        if (r && r.width > 0 && r.height > 0) {
+          img?.scrollIntoView({ block: 'center' });
+          const r2 = img!.getBoundingClientRect();
+          const el = document.elementFromPoint(
+            r2.left + r2.width / 2,
+            r2.top + r2.height / 2
+          );
+          topTag = el ? el.tagName : 'outside';
+        }
+        return { overflow, cardH: r ? Math.round(r.height) : 0, topTag };
+      });
+      assert(
+        dbMetrics.overflow <= 1 &&
+          dbMetrics.cardH >= 120 &&
+          dbMetrics.topTag === 'IMG',
+        `Base de Cartas quebrada em ${vp.name}: ${JSON.stringify(dbMetrics)}`
+      );
+
+      // Deckbuilder: card pool tall & clickable
+      await rPage.getByRole('button', { name: /Deckbuilder/i }).click();
+      await rPage.waitForTimeout(350);
+      const deckMetrics = await rPage.evaluate(() => {
+        const overflow =
+          document.documentElement.scrollWidth - window.innerWidth;
+        const img = document.querySelector<HTMLImageElement>(
+          'img[src*="/cards/"]'
+        );
+        const scrollBox = img?.closest('.overflow-y-auto');
+        const boxH = scrollBox
+          ? Math.round(scrollBox.getBoundingClientRect().height)
+          : 0;
+        let topTag = 'none';
+        if (img) {
+          img.scrollIntoView({ block: 'center' });
+          const r2 = img.getBoundingClientRect();
+          const el = document.elementFromPoint(
+            r2.left + r2.width / 2,
+            r2.top + r2.height / 2
+          );
+          topTag = el ? el.tagName : 'outside';
+        }
+        return { overflow, boxH, topTag };
+      });
+      assert(
+        deckMetrics.overflow <= 1 &&
+          deckMetrics.boxH >= 150 &&
+          deckMetrics.topTag === 'IMG',
+        `Deckbuilder quebrado em ${vp.name}: ${JSON.stringify(deckMetrics)}`
+      );
+
+      await rCtx.close();
+    }
+    console.log(
+      '[E2E] ✔ 5. Responsividade Base de Cartas & Deckbuilder validada em 390×844, 844×390, 768×1024, 1024×768 e 1280×720'
+    );
+    passedChecks++;
 
     // =========================================================================
     // GLOBAL ZERO-ERROR CHECK (CONSOLE, PAGEERROR, HTTP >= 400)
@@ -739,7 +906,7 @@ async function run() {
     );
 
     console.log(
-      `\n============================================================\nE2E COMPLETO: ${passedChecks}/4 suítes aprovadas | 0 console errors | 0 pageerrors | 0 HTTP>=400\n============================================================`
+      `\n============================================================\nE2E COMPLETO: ${passedChecks}/5 suítes aprovadas | 0 console errors | 0 pageerrors | 0 HTTP>=400\n============================================================`
     );
   } finally {
     await browser.close();
