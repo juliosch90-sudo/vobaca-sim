@@ -816,7 +816,10 @@ export function computeLivePowers(state: GameState): LivePowerSnapshot {
 }
 
 function getEventTimings(card: Card): string[] {
-  const tags = card.skillText.match(/\[[^\]]+\]/g) ?? [];
+  // Only leading timing tags at the start of skillText define playable phase windows
+  // (avoids matching in-body references like "playable only with [Attack]" on HV-P03-086)
+  const leadingHeader = card.skillText.match(/^(?:\s*\[[^\]]+\])+/)?.[0] ?? '';
+  const tags = leadingHeader.match(/\[[^\]]+\]/g) ?? [];
   return tags.map((t) => t.slice(1, -1).trim().toLowerCase());
 }
 

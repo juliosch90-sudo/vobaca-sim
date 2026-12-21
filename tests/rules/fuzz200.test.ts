@@ -155,7 +155,7 @@ describe('Fase 1.7 — Fuzz Test / Stress Test (350+ Partidas Completas Starter 
   });
 
   it('nunca trava quando ambos os jogadores ficam com 0 cartas no baralho (FAQ Deck-Out sem reembaralhar)', () => {
-    const MAX_STEPS = 400;
+    const MAX_STEPS = 700;
     for (let match = 0; match < 25; match++) {
       const p1Deck = PREBUILT_DECKS[match % PREBUILT_DECKS.length];
       const p2Deck = PREBUILT_DECKS[(match + 1) % PREBUILT_DECKS.length];

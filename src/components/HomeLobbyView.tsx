@@ -176,7 +176,9 @@ function getDeckDisplayInfo(deck: DeckList, cardMap: Map<string, Card>) {
 
   const nameSetMatch = deck.name.match(/\((HV-[A-Z0-9]+)\)/i);
   let setLabel: string;
-  if (nameSetMatch) {
+  if (deck.category === 'meta') {
+    setLabel = deck.badge ?? 'META 4弾';
+  } else if (nameSetMatch) {
     setLabel = nameSetMatch[1].toUpperCase();
   } else if (setCounts.size === 1) {
     setLabel = Array.from(setCounts.keys())[0];
@@ -185,7 +187,7 @@ function getDeckDisplayInfo(deck: DeckList, cardMap: Map<string, Card>) {
   }
 
   let displayName = deck.name;
-  if (deck.isPrebuilt) {
+  if (deck.isPrebuilt && deck.category !== 'meta') {
     displayName = deck.name
       .replace(/\s*\(HV-[A-Z0-9-]+\)\s*$/i, '')
       .replace(/\s+High School$/i, '')
@@ -203,6 +205,7 @@ interface DeckSelectorColumnProps {
   decks: DeckList[];
   cardMap: Map<string, Card>;
   onEditDeck: (deckId: string) => void;
+  onCopyToBuilder: (deckId: string) => void;
   onCreateNewDeck: () => void;
   testIdPrefix: string;
 }
@@ -214,16 +217,44 @@ function DeckSelectorColumn({
   decks,
   cardMap,
   onEditDeck,
+  onCopyToBuilder,
   onCreateNewDeck,
   testIdPrefix,
 }: DeckSelectorColumnProps) {
+  const starterDecks = useMemo(
+    () => decks.filter((d) => d.isPrebuilt && d.category !== 'meta'),
+    [decks]
+  );
+  const customDecks = useMemo(
+    () => decks.filter((d) => !d.isPrebuilt),
+    [decks]
+  );
+  const metaDecks = useMemo(
+    () => decks.filter((d) => d.category === 'meta'),
+    [decks]
+  );
+
+  const selectedDeckIsMeta = useMemo(
+    () => metaDecks.some((d) => d.id === selectedDeckId),
+    [metaDecks, selectedDeckId]
+  );
+
+  const [deckGroup, setDeckGroup] = useState<'starters' | 'meta'>(() =>
+    selectedDeckIsMeta ? 'meta' : 'starters'
+  );
+
+  const visibleDecks =
+    deckGroup === 'meta' ? metaDecks : [...starterDecks, ...customDecks];
+
   return (
     <div className="flex flex-col rounded-md border border-white/[0.08] bg-[#14171f]/95 p-3">
       {/* Perfectly aligned horizontal header */}
-      <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-white/[0.07] pb-2">
-        <h3 className="font-display truncate text-[15px] font-bold uppercase tracking-wider text-white">
-          {title}
-        </h3>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <h3 className="font-display truncate text-[15px] font-bold uppercase tracking-wider text-white">
+            {title}
+          </h3>
+        </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
@@ -244,9 +275,45 @@ function DeckSelectorColumn({
         </div>
       </div>
 
+      {/* Compact Preset Group Tabs: STARTERS (4) / META 4弾 (5) */}
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="inline-flex rounded border border-white/[0.08] bg-[#0d0f14] p-0.5">
+          <button
+            type="button"
+            data-testid={`${testIdPrefix}-tab-starters`}
+            onClick={() => setDeckGroup('starters')}
+            className={`font-display rounded px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider transition ${
+              deckGroup === 'starters'
+                ? 'bg-orange-500/20 text-orange-300 ring-1 ring-orange-500/40'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            STARTERS ({starterDecks.length}
+            {customDecks.length > 0 ? ` + ${customDecks.length}` : ''})
+          </button>
+          <button
+            type="button"
+            data-testid={`${testIdPrefix}-tab-meta`}
+            onClick={() => setDeckGroup('meta')}
+            className={`font-display rounded px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider transition ${
+              deckGroup === 'meta'
+                ? 'bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/45'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            META 4弾 ({metaDecks.length})
+          </button>
+        </div>
+        {deckGroup === 'meta' && (
+          <span className="hidden text-[10px] font-medium text-slate-500 sm:inline">
+            Vobaca-1 GP 2026
+          </span>
+        )}
+      </div>
+
       {/* 2x2 Grid of clean editorial deck cards */}
       <div className="grid max-h-[196px] grid-cols-1 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-2">
-        {decks.map((deck) => {
+        {visibleDecks.map((deck) => {
           const val = validateDeck(deck.entries, cardMap);
           const { coverImage, setLabel, displayName } = getDeckDisplayInfo(
             deck,
@@ -254,20 +321,28 @@ function DeckSelectorColumn({
           );
           const theme = detectSchoolThemeFromDeck(deck, cardMap);
           const isSelected = deck.id === selectedDeckId;
+          const isMeta = deck.category === 'meta';
 
           return (
-            <button
+            <div
               key={deck.id}
-              type="button"
+              role="button"
+              tabIndex={0}
               data-testid={`${testIdPrefix}-deck-${deck.id}`}
               onClick={() => onSelectDeck(deck.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelectDeck(deck.id);
+                }
+              }}
               style={{
                 borderColor: isSelected ? theme.primary : undefined,
                 boxShadow: isSelected
                   ? `0 0 0 1px ${theme.primary}, 0 6px 20px -6px ${theme.glow}`
                   : undefined,
               }}
-              className={`group relative flex h-[84px] items-center gap-2.5 overflow-hidden rounded border p-2 text-left transition ${
+              className={`group relative flex min-h-[84px] cursor-pointer items-center gap-2.5 overflow-hidden rounded border p-2 text-left transition ${
                 isSelected
                   ? 'bg-[#1a1f2b]'
                   : 'border-white/[0.08] bg-[#10131a] hover:border-white/20 hover:bg-[#171b24]'
@@ -304,33 +379,56 @@ function DeckSelectorColumn({
                 )}
               </div>
 
-              <div className="relative flex min-w-0 flex-1 flex-col justify-start self-stretch py-0.5">
-                <div className="flex items-start justify-between gap-1.5">
-                  <span className="font-display text-[17px] font-bold leading-tight tracking-wide text-white">
+              <div className="relative flex min-w-0 flex-1 flex-col justify-between self-stretch py-0.5">
+                <div className="flex items-start justify-between gap-1">
+                  <span className="font-display truncate text-[15px] font-bold leading-tight tracking-wide text-white">
                     {displayName}
                   </span>
-                  <SchoolEmblem
-                    school={theme.key}
-                    className="mt-0.5 h-4 w-4 shrink-0 opacity-90"
-                  />
+                  <div className="flex shrink-0 items-center gap-1">
+                    {isMeta && (
+                      <span
+                        data-testid={`${testIdPrefix}-meta-badge-${deck.id}`}
+                        className="font-display rounded border border-amber-400/45 bg-amber-500/15 px-1 py-0.5 text-[9px] font-extrabold uppercase leading-none tracking-wider text-amber-200"
+                      >
+                        META
+                      </span>
+                    )}
+                    <SchoolEmblem
+                      school={theme.key}
+                      className="h-3.5 w-3.5 shrink-0 opacity-90"
+                    />
+                  </div>
                 </div>
 
-                <div className="mt-1 flex items-center gap-1.5">
-                  <span className="text-[11px] font-medium text-slate-400">
-                    {setLabel} · {val.totalCards} cartas · {val.eventCount}{' '}
-                    Eventos
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-1">
+                  <span className="text-[10px] font-medium text-slate-400">
+                    {setLabel} · {val.totalCards} · {val.eventCount} Ev.
                   </span>
-                  {!val.isValid && (
+                  {!val.isValid ? (
                     <span
                       title={val.errors.join(' | ')}
                       className="shrink-0 rounded bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-rose-300 ring-1 ring-rose-500/40"
                     >
                       Inválido
                     </span>
-                  )}
+                  ) : isMeta ? (
+                    <button
+                      type="button"
+                      data-testid={`${testIdPrefix}-copy-meta-${deck.id}`}
+                      title="Copiar esta lista Meta para editar no Deckbuilder"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCopyToBuilder(deck.id);
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-white/12 bg-[#0d0f14]/90 px-1.5 py-0.5 text-[9px] font-semibold text-slate-300 transition hover:border-orange-500/50 hover:text-orange-200"
+                    >
+                      <CopyIcon className="h-2.5 w-2.5" />
+                      <span>Copiar</span>
+                    </button>
+                  ) : null}
                 </div>
               </div>
-            </button>
+            </div>
           );
         })}
       </div>
@@ -365,6 +463,7 @@ export function HomeLobbyView() {
   const setSelectedP1DeckId = useGameStore((s) => s.setSelectedP1DeckId);
   const setSelectedP2DeckId = useGameStore((s) => s.setSelectedP2DeckId);
   const openDeckInBuilder = useGameStore((s) => s.openDeckInBuilder);
+  const duplicateDeck = useGameStore((s) => s.duplicateDeck);
   const createCustomDeck = useGameStore((s) => s.createCustomDeck);
   const setActiveTab = useGameStore((s) => s.setActiveTab);
   const startNewMatch = useGameStore((s) => s.startNewMatch);
@@ -1349,6 +1448,10 @@ export function HomeLobbyView() {
                     decks={decks}
                     cardMap={cardMap}
                     onEditDeck={openDeckInBuilder}
+                    onCopyToBuilder={(deckId) => {
+                      const copyId = duplicateDeck(deckId);
+                      openDeckInBuilder(copyId);
+                    }}
                     onCreateNewDeck={handleCreateNewDeck}
                     testIdPrefix="online-p1"
                   />
@@ -1367,6 +1470,10 @@ export function HomeLobbyView() {
                 decks={decks}
                 cardMap={cardMap}
                 onEditDeck={openDeckInBuilder}
+                onCopyToBuilder={(deckId) => {
+                  const copyId = duplicateDeck(deckId);
+                  openDeckInBuilder(copyId);
+                }}
                 onCreateNewDeck={handleCreateNewDeck}
                 testIdPrefix="p1"
               />
@@ -1382,6 +1489,10 @@ export function HomeLobbyView() {
                 decks={decks}
                 cardMap={cardMap}
                 onEditDeck={openDeckInBuilder}
+                onCopyToBuilder={(deckId) => {
+                  const copyId = duplicateDeck(deckId);
+                  openDeckInBuilder(copyId);
+                }}
                 onCreateNewDeck={handleCreateNewDeck}
                 testIdPrefix="p2"
               />

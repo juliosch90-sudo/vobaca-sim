@@ -48,8 +48,11 @@ export interface DeckEntry {
 export interface DeckList {
   id: string;
   name: string;
+  school?: string;
   description?: string;
   isPrebuilt?: boolean;
+  category?: 'starter' | 'meta' | 'custom';
+  badge?: string;
   entries: DeckEntry[];
 }
 
