@@ -65,15 +65,21 @@ export function App() {
   ];
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#0d0f14] text-slate-100">
+    <div
+      className={
+        isInActiveMatch
+          ? 'flex min-h-screen flex-col overflow-x-hidden bg-[#0d0f14] text-slate-100 lg:h-screen lg:overflow-hidden'
+          : 'flex h-screen flex-col overflow-hidden bg-[#0d0f14] text-slate-100'
+      }
+    >
       {/* Global Navigation Bar (hidden during active match so Court uses a single integrated header) */}
       {!isInActiveMatch && (
-        <header className="relative z-30 flex h-12 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#0d0f14]/95 px-4 backdrop-blur">
-          <div className="flex items-center gap-4">
+        <header className="relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-white/[0.08] bg-[#0d0f14]/95 px-2.5 py-1.5 backdrop-blur md:h-12 md:flex-nowrap md:px-4 md:py-0">
+          <div className="order-1 flex min-w-0 items-center gap-3 md:gap-4">
             <button
               type="button"
               onClick={() => setActiveTab('HOME')}
-              className="group flex items-center gap-2.5 text-left transition hover:opacity-95"
+              className="group flex shrink-0 items-center gap-2 text-left transition hover:opacity-95 md:gap-2.5"
             >
               <span className="flex h-7 w-7 items-center justify-center rounded border border-orange-500/35 bg-orange-500/12 text-orange-400">
                 <VolleyballIcon className="h-4 w-4" />
@@ -87,63 +93,63 @@ export function App() {
                 </p>
               </div>
             </button>
-
-            <nav className="flex h-12 items-center gap-1">
-              {navItems.map((item) => {
-                const isActive =
-                  activeTab === item.id ||
-                  (item.id === 'HOME' && activeTab === 'PLAY' && !game);
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-testid={`nav-tab-${item.id}`}
-                    onClick={() => setActiveTab(item.id)}
-                    className={`relative flex h-full items-center gap-1.5 px-3 text-xs font-semibold transition ${
-                      isActive
-                        ? 'bg-orange-500/[0.08] text-orange-300'
-                        : 'text-slate-400 hover:bg-white/[0.03] hover:text-slate-100'
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5 shrink-0" />
-                    <span>{item.label}</span>
-                    {item.badge && (
-                      <span
-                        className={`font-display rounded px-1.5 py-0.5 text-[11px] font-bold leading-none ${
-                          isActive
-                            ? 'bg-orange-500/20 text-orange-200'
-                            : 'bg-white/[0.06] text-slate-400'
-                        }`}
-                      >
-                        {item.badge}
-                      </span>
-                    )}
-                    {isActive && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-0 bottom-0 h-[2px] bg-orange-500"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-
-              {game && activeTab !== 'PLAY' && (
-                <button
-                  type="button"
-                  data-testid="nav-resume-match"
-                  onClick={() => setActiveTab('PLAY')}
-                  className="ml-1 flex items-center gap-1.5 rounded-md border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/20"
-                >
-                  <PlayIcon className="h-3 w-3" />
-                  <span>Em Quadra</span>
-                </button>
-              )}
-            </nav>
           </div>
 
-          <div className="flex items-center gap-2">
+          <nav className="order-3 flex w-full items-center gap-0.5 border-t border-white/[0.06] pt-1 md:order-2 md:ml-2 md:h-12 md:w-auto md:flex-1 md:gap-1 md:border-t-0 md:pt-0">
+            {navItems.map((item) => {
+              const isActive =
+                activeTab === item.id ||
+                (item.id === 'HOME' && activeTab === 'PLAY' && !game);
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`nav-tab-${item.id}`}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`relative flex flex-1 items-center justify-center gap-1 rounded px-1.5 py-1.5 text-[11px] font-semibold transition md:h-full md:flex-none md:justify-start md:gap-1.5 md:rounded-none md:px-3 md:py-0 md:text-xs ${
+                    isActive
+                      ? 'bg-orange-500/[0.08] text-orange-300'
+                      : 'text-slate-400 hover:bg-white/[0.03] hover:text-slate-100'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                  {item.badge && (
+                    <span
+                      className={`font-display rounded px-1 py-0.5 text-[10px] font-bold leading-none md:px-1.5 md:text-[11px] ${
+                        isActive
+                          ? 'bg-orange-500/20 text-orange-200'
+                          : 'bg-white/[0.06] text-slate-400'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-[2px] bg-orange-500"
+                    />
+                  )}
+                </button>
+              );
+            })}
+
+            {game && activeTab !== 'PLAY' && (
+              <button
+                type="button"
+                data-testid="nav-resume-match"
+                onClick={() => setActiveTab('PLAY')}
+                className="ml-1 flex shrink-0 items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/12 px-2 py-1 text-[11px] font-bold text-emerald-300 transition hover:bg-emerald-500/20 md:gap-1.5 md:px-2.5 md:text-xs"
+              >
+                <PlayIcon className="h-3 w-3" />
+                <span>Em Quadra</span>
+              </button>
+            )}
+          </nav>
+
+          <div className="order-2 flex shrink-0 items-center gap-1.5 md:order-3 md:gap-2">
             <SoundControl testId="header-sound-btn" />
             <BgmControl testId="header-bgm-btn" />
           </div>
@@ -151,7 +157,13 @@ export function App() {
       )}
 
       {/* Active Workspace View */}
-      <main className="min-h-0 flex-1 overflow-hidden">
+      <main
+        className={
+          isInActiveMatch
+            ? 'min-h-0 flex-1 lg:overflow-hidden'
+            : 'min-h-0 flex-1 overflow-hidden'
+        }
+      >
         {!catalogLoaded ? (
           <div
             data-testid="catalog-loading"

@@ -1012,15 +1012,15 @@ export function CourtBoardView() {
         : 'SANDBOX / LOCAL 2P';
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#0a0f18] lg:flex-row">
+    <div className="flex min-h-screen flex-col overflow-x-hidden overflow-y-auto bg-[#0a0f18] lg:h-screen lg:flex-row lg:overflow-hidden">
       {/* MAIN COURT COLUMN */}
       <div
-        className={`relative flex min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden bg-[#0a0f18] ${
+        className={`relative flex min-w-0 flex-1 flex-col overflow-x-hidden bg-[#0a0f18] lg:overflow-y-auto ${
           impactShake ? 'animate-micro-shake' : ''
         }`}
       >
         {/* 1. SINGLE INTEGRATED COMPACT MATCH HEADER (Zero emojis, thin lucide-react icons) */}
-        <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0d1017] px-3">
+        <header className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-white/[0.08] bg-[#0d1017] px-2.5 py-1 sm:h-11 sm:flex-nowrap sm:gap-2 sm:px-3 sm:py-0">
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-orange-500/40 bg-orange-500/12">
               <VolleyballSvg className="h-4 w-4" />
@@ -1062,10 +1062,11 @@ export function CourtBoardView() {
               type="button"
               data-testid="return-to-menu-btn"
               onClick={handleRequestReturnToMenu}
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/12 bg-[#14171f] px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-orange-500/60 hover:text-orange-300"
+              className="inline-flex items-center gap-1 rounded-md border border-white/12 bg-[#14171f] px-2 py-1 text-[11px] font-semibold text-slate-200 transition hover:border-orange-500/60 hover:text-orange-300 sm:gap-1.5 sm:px-2.5 sm:text-xs"
             >
               <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>Menu Principal</span>
+              <span className="hidden sm:inline">Menu Principal</span>
+              <span className="sm:hidden">Menu</span>
             </button>
 
             <SoundControl testId="court-sound-btn" />
@@ -1076,7 +1077,7 @@ export function CourtBoardView() {
                   type="button"
                   data-testid="online-forfeit-btn"
                   onClick={() => setForfeitConfirmOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-rose-500/45 bg-rose-500/15 px-2.5 py-1 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25"
+                  className="inline-flex items-center gap-1 rounded-md border border-rose-500/45 bg-rose-500/15 px-2 py-1 text-[11px] font-bold text-rose-200 transition hover:bg-rose-500/25 sm:gap-1.5 sm:px-2.5 sm:text-xs"
                 >
                   <Flag className="h-3.5 w-3.5" strokeWidth={1.75} />
                   <span>Desistir</span>
@@ -1087,10 +1088,11 @@ export function CourtBoardView() {
                 <button
                   type="button"
                   onClick={() => startNewMatch()}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-white/12 bg-[#14171f] px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-orange-500/60 hover:text-orange-300"
+                  title="Reiniciar partida"
+                  className="inline-flex items-center gap-1 rounded-md border border-white/12 bg-[#14171f] px-2 py-1 text-[11px] font-semibold text-slate-200 transition hover:border-orange-500/60 hover:text-orange-300 sm:gap-1.5 sm:px-2.5 sm:text-xs"
                 >
                   <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  <span>Reiniciar</span>
+                  <span className="hidden sm:inline">Reiniciar</span>
                 </button>
                 <button
                   type="button"

@@ -51,13 +51,16 @@ interface YTPlayerInstance {
 }
 
 const YT_BLOCKED_MSG =
-  'Player do YouTube bloqueado ou indisponível neste navegador.';
+  'YouTube bloqueado ou indisponível — use um arquivo local (.mp3).';
 
+const YT_API_TIMEOUT_MS = 2500;
 let ytApiPromise: Promise<boolean> | null = null;
+let ytApiFailed = false;
 
 function loadYouTubeIframeApi(): Promise<boolean> {
   if (typeof window === 'undefined') return Promise.resolve(false);
   if (window.YT?.Player) return Promise.resolve(true);
+  if (ytApiFailed) return Promise.resolve(false);
   if (ytApiPromise) return ytApiPromise;
 
   ytApiPromise = new Promise<boolean>((resolve) => {
@@ -66,10 +69,13 @@ function loadYouTubeIframeApi(): Promise<boolean> {
       if (settled) return;
       settled = true;
       window.clearTimeout(timeoutId);
+      if (!ok) {
+        ytApiFailed = true;
+      }
       resolve(ok);
     };
 
-    const timeoutId = window.setTimeout(() => finish(false), 8000);
+    const timeoutId = window.setTimeout(() => finish(false), YT_API_TIMEOUT_MS);
 
     const prev = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
@@ -84,7 +90,9 @@ function loadYouTubeIframeApi(): Promise<boolean> {
     const existing = document.querySelector<HTMLScriptElement>(
       'script[src="https://www.youtube.com/iframe_api"]'
     );
-    if (!existing) {
+    if (existing) {
+      existing.addEventListener('error', () => finish(false), { once: true });
+    } else {
       const script = document.createElement('script');
       script.src = 'https://www.youtube.com/iframe_api';
       script.async = true;
@@ -188,6 +196,7 @@ export function BgmPanelHost() {
     }
 
     let cancelled = false;
+    let readyWatchdog: number | null = null;
     const videoId = bgm.youtubeVideoId;
 
     void loadYouTubeIframeApi().then((loaded) => {
@@ -234,6 +243,14 @@ export function BgmPanelHost() {
         ytHostRef.current.innerHTML = '';
         ytHostRef.current.appendChild(mountEl);
 
+        // Short watchdog: if the embed iframe is blocked/aborted so onReady never fires, fail cleanly without retries
+        readyWatchdog = window.setTimeout(() => {
+          readyWatchdog = null;
+          if (!cancelled) {
+            bgmEngine.notifyYouTubeError(YT_BLOCKED_MSG);
+          }
+        }, YT_API_TIMEOUT_MS);
+
         const player = new window.YT.Player(mountEl, {
           host: ytHost,
           videoId,
@@ -252,6 +269,10 @@ export function BgmPanelHost() {
           },
           events: {
             onReady: (e) => {
+              if (readyWatchdog !== null) {
+                window.clearTimeout(readyWatchdog);
+                readyWatchdog = null;
+              }
               if (cancelled) return;
               const target = e.target;
               try {
@@ -346,6 +367,10 @@ export function BgmPanelHost() {
 
     return () => {
       cancelled = true;
+      if (readyWatchdog !== null) {
+        window.clearTimeout(readyWatchdog);
+        readyWatchdog = null;
+      }
     };
   }, [shouldMountYouTube, bgm.youtubeVideoId, ytHost]);
 
@@ -379,10 +404,10 @@ export function BgmPanelHost() {
       }
       className={
         bgm.panelOpen
-          ? 'fixed right-4 top-14 z-50 w-[336px] rounded-md border border-white/12 bg-[#14171f]/98 p-3.5 shadow-[0_18px_42px_rgba(0,0,0,0.75)] backdrop-blur'
+          ? 'fixed right-3 top-14 z-50 w-[min(336px,calc(100vw-24px))] rounded-md border border-white/12 bg-[#14171f]/98 p-3.5 shadow-[0_18px_42px_rgba(0,0,0,0.75)] backdrop-blur sm:right-4'
           : showDockedMiniPlayer
             ? dockExpanded
-              ? 'fixed bottom-3 right-4 z-40 w-[216px] rounded-md border border-white/12 bg-[#14171f]/95 p-2 shadow-[0_14px_32px_rgba(0,0,0,0.7)] backdrop-blur'
+              ? 'fixed bottom-3 right-3 z-40 w-[216px] rounded-md border border-white/12 bg-[#14171f]/95 p-2 shadow-[0_14px_32px_rgba(0,0,0,0.7)] backdrop-blur md:right-[256px]'
               : 'fixed bottom-3 right-4 z-40 flex h-[34px] items-center gap-1.5 rounded-md border border-white/12 bg-[#14171f]/95 px-2 py-1 shadow-[0_10px_26px_rgba(0,0,0,0.65)] backdrop-blur'
             : 'pointer-events-none fixed bottom-0 left-0 z-0 h-px w-px overflow-hidden opacity-0'
       }
@@ -631,7 +656,7 @@ export function BgmPanelHost() {
               )}
 
               {/* Visible YouTube IFrame Embed (kept mounted without display:none while active) */}
-              {shouldMountYouTube && (
+              {shouldMountYouTube && !bgm.ytError && (
                 <div
                   data-testid="bgm-youtube-player-wrap"
                   className={
@@ -651,7 +676,7 @@ export function BgmPanelHost() {
                 </div>
               )}
 
-              {bgm.panelOpen && bgm.ytError && (
+              {bgm.ytError && (bgm.panelOpen || dockExpanded) && (
                 <p
                   data-testid="bgm-youtube-error"
                   className="rounded border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[10px] leading-relaxed text-amber-200"
