@@ -1,6 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import {
+  AlertTriangle,
+  ArrowLeft,
+  Flag,
+  Layers,
+  RotateCcw,
+  Search,
+  Settings,
+  Shield,
+  SlidersHorizontal,
+  Trophy,
+  ZoomIn,
+} from 'lucide-react';
+import {
   computeLivePowers,
   getCardPlayability,
   getOpponent,
@@ -22,6 +35,7 @@ import type {
   PlayerState,
   RallyPhase,
 } from '../../shared/types/game.js';
+import { getNetClashDisplay } from '../utils/courtDisplay';
 import {
   detectSchoolThemeFromPlayer,
   type SchoolTheme,
@@ -54,46 +68,81 @@ const PHASE_NAMES_PT: Record<RallyPhase, string> = {
   GAME_OVER: 'Fim de Jogo',
 };
 
-function VolleyballIcon({ className = 'h-5 w-5' }: { className?: string }) {
+/** Crisp white/blue/yellow Mikasa-style volleyball inline SVG (zero Unicode emojis) */
+function VolleyballSvg({ className = 'h-5 w-5' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
-      <circle
-        cx="16"
-        cy="16"
-        r="14"
-        fill="#fef3c7"
-        stroke="#f97316"
-        strokeWidth="2"
+    <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+      <circle cx="18" cy="18" r="16" fill="#f8fafc" />
+      <path
+        d="M5 12.5A15.5 15.5 0 0 1 28.5 7.5C23 11 19 15 17 18c-4-1.5-8.5-3.2-12-5.5Z"
+        fill="#2563eb"
       />
       <path
-        d="M4 13c7-3 17-3 24 0M9 4.5c3.5 7 3.5 16 0 23M23 4.5c-3.5 7-3.5 16 0 23"
+        d="M29.8 9.2A15.5 15.5 0 0 1 27 30.8c-2-5-4.5-9.5-9.5-12.5 3.6-3.8 7.6-6.8 12.3-9.1Z"
+        fill="#facc15"
+      />
+      <path
+        d="M4.2 14.5c4.5 2.4 9 4 13 5.2-1.8 4.4-2.5 9-1.8 13.8A15.5 15.5 0 0 1 4.2 14.5Z"
+        fill="#facc15"
+      />
+      <circle
+        cx="18"
+        cy="18"
+        r="15.5"
         fill="none"
-        stroke="#ea580c"
-        strokeWidth="1.8"
+        stroke="#0f172a"
+        strokeWidth="1.6"
+      />
+      <path
+        d="M4.6 13.4c5 2.6 9.5 4.2 13.4 5.2M18 18.6c-2.2 4.4-2.8 9.2-2.2 14.4M18 18.6c3.8-4 8-7.4 12.5-9.6"
+        fill="none"
+        stroke="#0f172a"
+        strokeWidth="1.2"
       />
     </svg>
   );
 }
 
-function CardBack({
-  small = false,
-  label,
+function StackCountCardBack({
+  count,
+  tone = 'deck',
+  testId,
 }: {
-  small?: boolean;
-  label?: string;
+  count: number;
+  tone?: 'deck' | 'score';
+  testId?: string;
 }) {
+  const isScore = tone === 'score';
   return (
     <div
-      className={`flex flex-col items-center justify-center rounded border border-orange-500/45 bg-gradient-to-br from-[#2a1712] via-[#1c1215] to-[#0f1420] shadow-inner ${
-        small ? 'h-11 w-8' : 'h-16 w-11'
+      data-testid={testId}
+      className={`relative flex h-9 w-8 items-center justify-center rounded border shadow-inner 2xl:h-12 2xl:w-9 ${
+        isScore
+          ? 'border-amber-400/55 bg-gradient-to-br from-[#2b1d0d] via-[#1c140e] to-[#0f131c]'
+          : 'border-sky-400/40 bg-gradient-to-br from-[#1b2234] via-[#131722] to-[#0c0f16]'
       }`}
     >
-      <span className={small ? 'text-[10px]' : 'text-sm'}>🏐</span>
-      {label && (
-        <span className="font-display mt-0.5 text-[9px] font-extrabold leading-none tracking-wider text-orange-300">
-          {label}
-        </span>
+      {/* Subtle stacked depth edges */}
+      {count > 1 && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute -bottom-1 left-0.5 right-0.5 h-1 rounded-b border-x border-b ${
+            isScore ? 'border-amber-500/40 bg-amber-950/70' : 'border-sky-400/30 bg-slate-900'
+          }`}
+        />
       )}
+      <VolleyballSvg className="pointer-events-none h-5 w-5 opacity-20 2xl:h-6 2xl:w-6" />
+      <span
+        className={`font-display absolute rounded px-1.5 py-0.5 text-xl font-extrabold leading-none tracking-tight shadow-[0_2px_8px_rgba(0,0,0,0.85)] 2xl:text-2xl ${
+          isScore
+            ? count === 0
+              ? 'bg-rose-950/90 text-rose-300 ring-1 ring-rose-500/50'
+              : 'bg-[#0b0e14]/90 text-amber-300 ring-1 ring-amber-400/40'
+            : 'bg-[#0b0e14]/90 text-white ring-1 ring-white/20'
+        }`}
+      >
+        {count}
+      </span>
     </div>
   );
 }
@@ -111,6 +160,7 @@ interface ZoneStackSlotProps {
   zoneKey: GutsZoneKey;
   stack: CardInstance[];
   isTarget: boolean;
+  hasActiveBall?: boolean;
   isActiveThisPhase?: boolean;
   awaitingNewCard?: boolean;
   playerName: string;
@@ -126,6 +176,7 @@ function ZoneStackSlot({
   zoneKey,
   stack,
   isTarget,
+  hasActiveBall = false,
   isActiveThisPhase = false,
   awaitingNewCard = false,
   playerName,
@@ -152,7 +203,7 @@ function ZoneStackSlot({
     <div
       data-testid={`court-zone-${zoneKey}`}
       style={activeStyle}
-      className={`flex min-w-0 flex-col items-center justify-between rounded-lg border p-1.5 backdrop-blur-[2px] transition ${
+      className={`relative flex min-w-0 flex-col items-center justify-between rounded-lg border p-1.5 backdrop-blur-[2px] transition ${
         isTarget
           ? 'court-zone-active bg-black/45'
           : isActiveThisPhase
@@ -160,6 +211,17 @@ function ZoneStackSlot({
             : 'border-white/12 bg-black/38 hover:border-white/25'
       }`}
     >
+      {/* Inline SVG Volleyball Indicator on the active target slot */}
+      {hasActiveBall && (
+        <span
+          data-testid="active-ball-indicator"
+          data-ball-zone={zoneKey}
+          title={`Bola ativa em ${label}`}
+          className="pointer-events-none absolute -right-1.5 -top-1.5 z-20 flex h-6 w-6 items-center justify-center rounded-full bg-[#0b0e14]/95 ring-1 ring-orange-400/80 shadow-[0_2px_10px_rgba(0,0,0,0.85)]"
+        >
+          <VolleyballSvg className="h-4 w-4" />
+        </span>
+      )}
       {/* Zone Header + GUTS badge */}
       <div className="flex w-full items-center justify-between gap-1">
         <span
@@ -221,7 +283,7 @@ function ZoneStackSlot({
                   : awaitingNewCard
                     ? 'border-slate-600/70 opacity-60'
                     : 'border-slate-500/80'
-              } ${compact ? 'h-[66px] w-[47px]' : 'h-[78px] w-[56px]'}`}
+              } ${compact ? 'h-[52px] w-[37px] 2xl:h-[66px] 2xl:w-[47px]' : 'h-[58px] w-[42px] 2xl:h-[78px] 2xl:w-[56px]'}`}
             />
             {awaitingNewCard && (
               <span
@@ -244,11 +306,11 @@ function ZoneStackSlot({
         </div>
       ) : (
         <div
-          className={`my-1 flex items-center justify-center rounded border border-dashed text-[11px] ${
+          className={`my-0.5 flex items-center justify-center rounded border border-dashed text-[11px] ${
             isTarget
               ? 'border-white/35 text-white/60'
               : 'border-white/15 text-white/25'
-          } ${compact ? 'h-[66px] w-[47px]' : 'h-[78px] w-[56px]'}`}
+          } ${compact ? 'h-[52px] w-[37px] 2xl:h-[66px] 2xl:w-[47px]' : 'h-[58px] w-[42px] 2xl:h-[78px] 2xl:w-[56px]'}`}
         >
           —
         </div>
@@ -269,6 +331,7 @@ interface CourtHalfProps {
   playedCharacterThisPhase: boolean;
   phase: RallyPhase;
   activeBlockSlots: number[];
+  activeBallZone: GutsZoneKey | null;
   onHoverCard: (card: Card | null) => void;
   onZoomCard: (card: Card) => void;
   onOpenPile: (title: string, cards: CardInstance[]) => void;
@@ -282,6 +345,7 @@ function CourtHalf({
   playedCharacterThisPhase,
   phase,
   activeBlockSlots,
+  activeBallZone,
   onHoverCard,
   onZoomCard,
   onOpenPile,
@@ -352,6 +416,7 @@ function CourtHalf({
           isTarget={
             isPhaseTarget(slot.key) && !activeBlockSlots.includes(slot.idx)
           }
+          hasActiveBall={activeBallZone === slot.key}
           isActiveThisPhase={
             isActivePlayer &&
             phase === 'BLOCK' &&
@@ -368,10 +433,12 @@ function CourtHalf({
     </div>
   );
 
+  const visualMiniCardCount = Math.min(visibleHandCount, 7);
+
   return (
-    <div className="relative px-2 py-1.5">
-      {/* Compact corner micro-telemetry strip (Hand & total Guts) */}
-      <div className="mb-1 flex items-center justify-between px-0.5 text-[10px] text-slate-300/85">
+    <div className="relative px-2 py-1">
+      {/* High-visibility Hand & Guts telemetry strip */}
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2 px-0.5 text-[10px] text-slate-300/90">
         <div className="flex items-center gap-2">
           <span
             style={{
@@ -381,25 +448,55 @@ function CourtHalf({
               isActivePlayer ? 'animate-pulse' : ''
             }`}
           />
-          <span className="font-semibold text-white/90">{player.name}</span>
+          <span className="font-semibold text-white/95">{player.name}</span>
           {player.isBot && (
-            <span className="rounded bg-violet-500/25 px-1.5 py-0.2 font-bold text-violet-200">
+            <span className="rounded bg-violet-500/25 px-1.5 py-0.5 text-[9px] font-bold text-violet-200">
               BOT
             </span>
           )}
           {player.connected === false && (
-            <span className="rounded bg-rose-500/25 px-1.5 py-0.2 font-bold text-rose-200">
+            <span className="rounded bg-rose-500/25 px-1.5 py-0.5 text-[9px] font-bold text-rose-200">
               OFFLINE
             </span>
           )}
         </div>
-        <div className="flex items-center gap-3">
-          <span>
-            Mão: <strong className="text-white">{visibleHandCount}</strong>
-          </span>
-          <span>
-            Guts em Quadra:{' '}
-            <strong className="text-orange-300">{totalCourtGuts}</strong>
+
+        <div
+          data-testid={isTop ? 'opponent-hand-badge' : 'self-hand-badge'}
+          className="flex items-center gap-2"
+        >
+          {isTop && (
+            <div
+              className="flex items-center gap-2 rounded border border-white/15 bg-[#0b0e14]/90 px-2 py-0.5 shadow"
+              title={`Mão de ${player.name}: ${visibleHandCount} carta(s)`}
+            >
+              {visualMiniCardCount > 0 && (
+                <div className="flex items-center" aria-hidden="true">
+                  {Array.from({ length: visualMiniCardCount }).map((_, idx) => (
+                    <span
+                      key={idx}
+                      className="-ml-1.5 inline-block h-4 w-3 rounded-[2px] border border-orange-400/65 bg-gradient-to-br from-[#2d1a14] to-[#111520] shadow first:ml-0"
+                    />
+                  ))}
+                </div>
+              )}
+              <span className="font-display text-sm font-extrabold leading-none tracking-wider text-white">
+                MÃO: {visibleHandCount}
+              </span>
+            </div>
+          )}
+
+          {!isTop && (
+            <span className="font-display rounded border border-white/12 bg-[#0b0e14]/85 px-2 py-0.5 text-xs font-extrabold leading-none tracking-wider text-white">
+              MÃO: {visibleHandCount}
+            </span>
+          )}
+
+          <span
+            data-testid={isTop ? 'opponent-guts-badge' : 'self-guts-badge'}
+            className="font-display rounded border border-orange-500/40 bg-orange-500/15 px-2 py-0.5 text-xs font-extrabold leading-none tracking-wider text-orange-300"
+          >
+            GUTS: {totalCourtGuts}
           </span>
         </div>
       </div>
@@ -411,17 +508,20 @@ function CourtHalf({
           <div className="rounded-lg border border-white/12 bg-black/45 p-1.5 backdrop-blur-[2px]">
             <div className="font-display flex items-center justify-between text-[11px] font-extrabold uppercase leading-none tracking-wider text-amber-300">
               <span>Placar</span>
-              <span>{visibleScoreCount}/2</span>
+              <span className="text-[10px] text-amber-200/80">
+                {visibleScoreCount}/2
+              </span>
             </div>
-            <div className="mt-1 flex items-center justify-center gap-1">
-              {visibleScoreCount === 0 ? (
-                <span className="font-display py-1.5 text-[11px] font-extrabold uppercase tracking-wider text-rose-400">
+            <div className="mt-1 flex flex-col items-center justify-center">
+              <StackCountCardBack
+                count={visibleScoreCount}
+                tone="score"
+                testId={`score-count-${player.id}`}
+              />
+              {visibleScoreCount === 0 && (
+                <span className="font-display mt-0.5 text-[9px] font-extrabold uppercase tracking-wider text-rose-400">
                   Último Set!
                 </span>
-              ) : (
-                Array.from({ length: visibleScoreCount }).map((_, idx) => (
-                  <CardBack key={idx} small label="PTS" />
-                ))
               )}
             </div>
           </div>
@@ -492,6 +592,7 @@ function CourtHalf({
                   zoneKey={z.key}
                   stack={player.court[z.key]}
                   isTarget={target}
+                  hasActiveBall={activeBallZone === z.key}
                   awaitingNewCard={target && !playedCharacterThisPhase}
                   playerName={player.name}
                   theme={theme}
@@ -511,10 +612,14 @@ function CourtHalf({
           <div className="rounded-lg border border-white/12 bg-black/45 p-1.5 backdrop-blur-[2px]">
             <div className="font-display flex items-center justify-between text-[11px] font-extrabold uppercase leading-none tracking-wider text-sky-300">
               <span>Baralho</span>
-              <span>{visibleDeckCount}</span>
+              <span className="text-[10px] text-slate-400">DECK</span>
             </div>
             <div className="mt-1 flex items-center justify-center">
-              <CardBack small label={String(visibleDeckCount)} />
+              <StackCountCardBack
+                count={visibleDeckCount}
+                tone="deck"
+                testId={`deck-count-${player.id}`}
+              />
             </div>
           </div>
 
@@ -569,7 +674,7 @@ function VolleyballNetDivider() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none relative mx-1 my-0.5 h-8 select-none overflow-hidden"
+      className="pointer-events-none relative mx-1 my-0 h-5 select-none overflow-hidden 2xl:my-0.5 2xl:h-7"
     >
       <svg
         viewBox="0 0 1200 44"
@@ -761,6 +866,11 @@ export function CourtBoardView() {
     [game]
   );
 
+  const netClash = useMemo(
+    () => (game && powers ? getNetClashDisplay(game, powers) : null),
+    [game, powers]
+  );
+
   const isOnline = game?.mode === 'online';
   const bottomPlayerId: PlayerId = isOnline ? onlineSeat ?? 'p1' : 'p1';
   const topPlayerId: PlayerId = getOpponent(bottomPlayerId);
@@ -820,7 +930,7 @@ export function CourtBoardView() {
     [canHumanInteract, game, controlledPlayerId]
   );
 
-  if (!game || !powers || !controlledPlayer) {
+  if (!game || !powers || !netClash || !controlledPlayer) {
     return null;
   }
 
@@ -894,13 +1004,6 @@ export function CourtBoardView() {
     return `ATQ ${card.stats.attack ?? '-'} · REC ${card.stats.receive ?? '-'}`;
   }
 
-  const incomingLabel =
-    game.incomingSource === 'SERVE'
-      ? 'SAQUE'
-      : game.incomingSource === 'BLOCK_STUFF'
-        ? 'RETORNO BLK'
-        : 'ATAQUE';
-
   const modeSubtitle =
     game.mode === 'online'
       ? `ONLINE PvP · SALA ${onlineRoomCode ?? ''}`
@@ -916,33 +1019,40 @@ export function CourtBoardView() {
           impactShake ? 'animate-micro-shake' : ''
         }`}
       >
-        {/* 1. SINGLE INTEGRATED COMPACT MATCH HEADER (No double bar!) */}
-        <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-slate-800/90 bg-[#0b101b] px-3">
+        {/* 1. SINGLE INTEGRATED COMPACT MATCH HEADER (Zero emojis, thin lucide-react icons) */}
+        <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0d1017] px-3">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-gradient-to-br from-orange-500 to-amber-500 text-xs shadow">
-              🏐
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-orange-500/40 bg-orange-500/12">
+              <VolleyballSvg className="h-4 w-4" />
             </span>
             <div className="flex min-w-0 items-baseline gap-2">
               <span className="font-display text-base font-extrabold italic tracking-wider text-white">
                 <span className="text-orange-500">VOBACA</span> SIM
               </span>
               <span className="hidden truncate text-[11px] text-slate-400 md:inline">
-                · Simulador Haikyu!! Vobaca!! BREAK
+                · Haikyu!! Vobaca!! BREAK
               </span>
             </div>
             {isOnline && (
               <span
-                className={`ml-1 rounded px-2 py-0.5 text-[10px] font-extrabold ${
+                className={`ml-1 inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[10px] font-bold ${
                   onlineStatus === 'connected'
-                    ? 'bg-emerald-500/20 text-emerald-300'
-                    : 'bg-amber-500/20 text-amber-300'
+                    ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-300'
+                    : 'border-amber-500/35 bg-amber-500/12 text-amber-300'
                 }`}
               >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    onlineStatus === 'connected'
+                      ? 'bg-emerald-400'
+                      : 'animate-pulse bg-amber-400'
+                  }`}
+                />
                 {onlineStatus === 'connected'
-                  ? '● Conectado'
+                  ? 'Conectado'
                   : onlineStatus === 'reconnecting'
-                    ? '◌ Reconectando...'
-                    : '● Offline'}
+                    ? 'Reconectando...'
+                    : 'Offline'}
               </span>
             )}
           </div>
@@ -952,9 +1062,10 @@ export function CourtBoardView() {
               type="button"
               data-testid="return-to-menu-btn"
               onClick={handleRequestReturnToMenu}
-              className="rounded-lg border border-slate-700/90 bg-slate-800/90 px-2.5 py-1 text-xs font-bold text-slate-200 transition hover:border-orange-500/60 hover:text-orange-300"
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/12 bg-[#14171f] px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-orange-500/60 hover:text-orange-300"
             >
-              ← Menu Principal
+              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Menu Principal</span>
             </button>
 
             <SoundControl testId="court-sound-btn" />
@@ -965,9 +1076,10 @@ export function CourtBoardView() {
                   type="button"
                   data-testid="online-forfeit-btn"
                   onClick={() => setForfeitConfirmOpen(true)}
-                  className="rounded-lg border border-rose-500/50 bg-rose-500/15 px-2.5 py-1 text-xs font-extrabold text-rose-200 transition hover:bg-rose-500/25"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-rose-500/45 bg-rose-500/15 px-2.5 py-1 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25"
                 >
-                  🏳 Desistir
+                  <Flag className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Desistir</span>
                 </button>
               )
             ) : (
@@ -975,9 +1087,10 @@ export function CourtBoardView() {
                 <button
                   type="button"
                   onClick={() => startNewMatch()}
-                  className="rounded-lg border border-slate-700/90 bg-slate-800/90 px-2.5 py-1 text-xs font-bold text-slate-200 transition hover:border-orange-500/60 hover:text-orange-300"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-white/12 bg-[#14171f] px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-orange-500/60 hover:text-orange-300"
                 >
-                  ↻ Reiniciar
+                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Reiniciar</span>
                 </button>
                 <button
                   type="button"
@@ -992,9 +1105,9 @@ export function CourtBoardView() {
                     setSetupError(null);
                     setSetupModalOpen(true);
                   }}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700/90 bg-slate-800/90 text-sm text-slate-300 transition hover:border-orange-500/60 hover:text-orange-300"
+                  className="flex h-7 w-7 items-center justify-center rounded-md border border-white/12 bg-[#14171f] text-slate-300 transition hover:border-orange-500/60 hover:text-orange-300"
                 >
-                  ⚙
+                  <Settings className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
               </>
             )}
@@ -1159,7 +1272,10 @@ export function CourtBoardView() {
               data-testid="online-action-error"
               className="mb-1.5 flex items-center justify-between gap-2 rounded-lg border border-rose-500/50 bg-rose-950/70 px-3 py-1.5 text-xs text-rose-100"
             >
-              <span>⚠️ {onlineError}</span>
+              <span className="inline-flex items-center gap-1.5">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" strokeWidth={1.75} />
+                <span>{onlineError}</span>
+              </span>
               <button
                 type="button"
                 onClick={clearOnlineError}
@@ -1174,10 +1290,13 @@ export function CourtBoardView() {
             disconnectCountdown !== null &&
             game.phase !== 'GAME_OVER' && (
               <div className="mb-1.5 flex items-center justify-between gap-2 rounded-lg border border-amber-500/50 bg-amber-950/50 px-3 py-1.5 text-xs text-amber-100">
-                <span>
-                  ⚠️ Oponente desconectou — aguardando reconexão (
-                  <strong>{disconnectCountdown}s</strong> restantes antes de
-                  vitória por W.O.).
+                <span className="inline-flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" strokeWidth={1.75} />
+                  <span>
+                    Oponente desconectou — aguardando reconexão (
+                    <strong>{disconnectCountdown}s</strong> restantes antes de
+                    vitória por W.O.).
+                  </span>
                 </span>
               </div>
             )}
@@ -1275,28 +1394,33 @@ export function CourtBoardView() {
                   ? game.volley.activeBlockSlots
                   : []
               }
+              activeBallZone={
+                netClash.activeBallOwner === topPlayerId
+                  ? netClash.activeBallZone
+                  : null
+              }
               onHoverCard={setHoveredCard}
               onZoomCard={openZoomModal}
               onOpenPile={(title, cards) => setPileModal({ title, cards })}
             />
           </div>
 
-          {/* CENTER VOLLEYBALL NET + TILTED SPORT RALLY HUD */}
+          {/* CENTER VOLLEYBALL NET + GYM SCOREBOARD ATK/DEF + SINGLE-LINE RALLY HUD */}
           <div className="relative z-10 px-1.5">
             <VolleyballNetDivider />
 
-            <div className="rounded-xl border border-orange-500/35 bg-[#0c111d]/90 px-3 py-2 shadow-[0_8px_24px_rgba(0,0,0,0.65)] backdrop-blur-sm">
-              {/* Row 1: Skewed Phase Stepper + Condensed Power Clash + Volleyball Turn Icon */}
+            <div className="rounded-lg border border-orange-500/30 bg-[#0c1018]/92 px-2.5 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.65)] backdrop-blur-sm">
+              {/* Row 1: Skewed Phase Stepper + Side-by-Side ATK / DEF Gym Scoreboard Blocks */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1">
+                <div className="flex items-center gap-0.5 overflow-x-auto">
                   {RALLY_STEPS.map((step, i) => {
                     const isCurrent = game.phase === step.phase;
                     return (
-                      <div key={step.phase} className="flex items-center gap-1">
+                      <div key={step.phase} className="flex shrink-0 items-center gap-0.5">
                         <span
-                          className={`clip-slant-both font-display px-2.5 py-0.5 text-xs font-extrabold italic tracking-wider transition ${
+                          className={`clip-slant-both font-display px-2 py-0.5 text-[11px] font-extrabold italic tracking-wider transition ${
                             isCurrent
-                              ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-slate-950 shadow-[0_0_14px_rgba(249,115,22,0.55)]'
+                              ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-slate-950 shadow-[0_0_12px_rgba(249,115,22,0.5)]'
                               : 'bg-slate-800/90 text-slate-400'
                           }`}
                         >
@@ -1312,100 +1436,68 @@ export function CourtBoardView() {
                   })}
                 </div>
 
-                {/* Live Power Display + Turn Ball */}
-                <div className="flex flex-wrap items-center gap-2">
-                  {game.phase === 'SERVE' && (
-                    <span className="clip-slant-both font-display border border-amber-500/45 bg-amber-500/15 px-3 py-0.5 text-sm font-extrabold italic tracking-wider text-amber-300">
-                      PODER DO SAQUE: {powers.servePower}
-                    </span>
-                  )}
-
-                  {game.phase === 'RECEIVE' && (
-                    <div className="flex items-center gap-1.5">
-                      <span className="clip-slant-both font-display bg-rose-500/20 px-2.5 py-0.5 text-sm font-extrabold italic tracking-wider text-rose-300">
-                        {incomingLabel}: {powers.incomingOffense}
-                      </span>
-                      <span className="font-display text-xs font-bold italic text-slate-400">
-                        VS
-                      </span>
-                      <span
-                        className={`clip-slant-both font-display px-2.5 py-0.5 text-sm font-extrabold italic tracking-wider ${
-                          powers.canConfirmPhase
-                            ? 'bg-emerald-500/25 text-emerald-300'
-                            : 'bg-amber-500/20 text-amber-300'
-                        }`}
-                      >
-                        RECEPÇÃO: {powers.receivePower}{' '}
-                        {powers.canConfirmPhase
-                          ? '✓'
-                          : `(${powers.receivePower}/${powers.incomingOffense})`}
-                      </span>
-                    </div>
-                  )}
-
-                  {game.phase === 'TOSS' && (
-                    <span className="clip-slant-both font-display bg-sky-500/20 px-3 py-0.5 text-sm font-extrabold italic tracking-wider text-sky-300">
-                      LEVANTAMENTO (SET): {powers.tossPower}
-                    </span>
-                  )}
-
-                  {game.phase === 'ATTACK' && (
-                    <span className="clip-slant-both font-display bg-rose-500/20 px-3 py-0.5 text-sm font-extrabold italic tracking-wider text-rose-300">
-                      OFENSIVA: SET {powers.tossPower} + ATQ{' '}
-                      {powers.attackPower} = {powers.totalOffensePower}
-                      {game.pendingDebuffs[game.activePlayer].attackPenalty >
-                        0 && (
-                        <span className="ml-1 text-xs text-amber-300">
-                          (-
-                          {game.pendingDebuffs[game.activePlayer].attackPenalty}
-                          )
-                        </span>
-                      )}
-                    </span>
-                  )}
-
-                  {game.phase === 'DEFENSE_CHOICE' && (
-                    <span className="clip-slant-both font-display bg-rose-500/20 px-3 py-0.5 text-sm font-extrabold italic tracking-wider text-rose-300">
-                      ATAQUE: {powers.incomingOffense} — ESCOLHA RECEBER OU
-                      BLOQUEAR!
-                    </span>
-                  )}
-
-                  {game.phase === 'BLOCK' && (
-                    <div className="flex items-center gap-1.5">
-                      <span className="clip-slant-both font-display bg-rose-500/20 px-2.5 py-0.5 text-sm font-extrabold italic tracking-wider text-rose-300">
-                        ATQ: {powers.incomingOffense}
-                      </span>
-                      <span className="font-display text-xs font-bold italic text-slate-400">
-                        VS
-                      </span>
-                      <span
-                        className={`clip-slant-both font-display px-2.5 py-0.5 text-sm font-extrabold italic tracking-wider ${
-                          powers.isStuffBlock
-                            ? 'bg-emerald-500/25 text-emerald-300'
-                            : 'bg-violet-500/25 text-violet-200'
-                        }`}
-                      >
-                        BLK: {powers.blockPower}
-                        {powers.isStuffBlock
-                          ? ` — FECHADO! (Devolve ${game.modifiers.stuffedOverride ?? 0})`
-                          : ` (${powers.blockPower}/${powers.incomingOffense})`}
-                      </span>
-                    </div>
-                  )}
-
-                  <span
-                    title={`Vez de ${game.players[game.activePlayer].name}`}
-                    className="flex h-6 w-6 items-center justify-center rounded-full bg-orange-500/15 ring-1 ring-orange-400/50"
+                {/* Live ATK / DEF Rectangular Gym Scoreboard Blocks */}
+                <div
+                  title={netClash.tooltip}
+                  className="flex shrink-0 items-center gap-1.5"
+                >
+                  <div
+                    data-testid="net-atk-block"
+                    data-atk-value={netClash.atkValue}
+                    className="flex items-center gap-2 rounded border border-orange-500/75 bg-[#0a0d14] px-2.5 py-0.5 shadow-inner"
                   >
-                    <VolleyballIcon className="h-4 w-4" />
-                  </span>
+                    <span className="font-display text-2xl font-extrabold leading-none text-orange-400">
+                      {netClash.atkValue}
+                    </span>
+                    <div className="flex flex-col leading-none">
+                      <span className="font-display text-[11px] font-extrabold tracking-widest text-orange-200">
+                        ATK
+                      </span>
+                      <span className="max-w-[78px] truncate text-[9px] font-semibold uppercase tracking-wide text-slate-400">
+                        {netClash.atkSub}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    data-testid="net-def-block"
+                    data-def-value={netClash.defValue}
+                    className={`flex items-center gap-2 rounded border bg-[#0a0d14] px-2.5 py-0.5 shadow-inner ${
+                      netClash.defSuccess
+                        ? 'border-emerald-400/80'
+                        : 'border-cyan-400/75'
+                    }`}
+                  >
+                    <span
+                      className={`font-display text-2xl font-extrabold leading-none ${
+                        netClash.defSuccess
+                          ? 'text-emerald-300'
+                          : 'text-cyan-300'
+                      }`}
+                    >
+                      {netClash.defValue}
+                    </span>
+                    <div className="flex flex-col leading-none">
+                      <span
+                        className={`font-display text-[11px] font-extrabold tracking-widest ${
+                          netClash.defSuccess
+                            ? 'text-emerald-200'
+                            : 'text-cyan-200'
+                        }`}
+                      >
+                        DEF
+                      </span>
+                      <span className="max-w-[78px] truncate text-[9px] font-semibold uppercase tracking-wide text-slate-400">
+                        {netClash.defSub}
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Row 2: Turn Prompt + High-Contrast Skewed Action Buttons */}
-              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-1.5">
-                <div className="text-xs text-slate-300">
+              {/* Row 2: Turn Prompt + Single-Line High-Contrast Skewed Action Buttons */}
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-1.5 lg:flex-nowrap">
+                <div className="min-w-0 flex-1 truncate text-[11px] text-slate-300">
                   {isBotTurn ? (
                     <span className="inline-flex items-center gap-2 font-semibold text-violet-300">
                       <span className="h-2 w-2 animate-ping rounded-full bg-violet-400" />
@@ -1460,15 +1552,15 @@ export function CourtBoardView() {
                             {game.phase === 'SERVE' &&
                               'Jogue um Character na área de Saque e envie o saque.'}
                             {game.phase === 'DEFENSE_CHOICE' &&
-                              `Escolha RECEBER (compra 1 carta) ou BLOQUEAR (pula compra, precisa BLK ≥ ${powers.incomingOffense}).`}
+                              `Escolha RECEBER (compra 1 carta) ou BLOQUEAR (pula compra, BLK ≥ ${powers.incomingOffense}).`}
                             {game.phase === 'RECEIVE' &&
-                              `Jogue um Character para igualar Recepção ≥ ${powers.incomingOffense} (use Eventos/habilidades se precisar).`}
+                              `Jogue um Character para igualar Recepção ≥ ${powers.incomingOffense}.`}
                             {game.phase === 'TOSS' &&
                               'Jogue um Levantador com nome diferente do Recebedor.'}
                             {game.phase === 'ATTACK' &&
                               'Jogue um Atacante com nome diferente do Levantador.'}
                             {game.phase === 'BLOCK' &&
-                              `Jogue até ${powers.maxBlockersAllowed} Bloqueador(es) de nomes distintos para igualar BLK ≥ ${powers.incomingOffense}.`}
+                              `Jogue até ${powers.maxBlockersAllowed} Bloqueador(es) distintos para BLK ≥ ${powers.incomingOffense}.`}
                           </>
                         )}
                       </span>
@@ -1477,7 +1569,7 @@ export function CourtBoardView() {
                 </div>
 
                 {canHumanInteract && (
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
                     {/* Manual Fallback STRICTLY disabled & hidden in Online PvP! */}
                     {!isOnline && (
                       <button
@@ -1485,13 +1577,14 @@ export function CourtBoardView() {
                         data-testid="manual-fallback-btn"
                         onClick={() => setManualModalOpen(true)}
                         title="Ajuste manual de poder, Guts por área ou efeitos não mapeados"
-                        className={`clip-slant-both px-3 py-1 text-xs font-bold transition ${
+                        className={`clip-slant-both inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold transition ${
                           game.lastUnmappedCard
                             ? 'animate-pulse bg-amber-500/30 text-amber-200'
                             : 'bg-slate-800/95 text-slate-200 hover:bg-slate-700 hover:text-amber-200'
                         }`}
                       >
-                        ⚙ Ajuste Manual
+                        <SlidersHorizontal className="h-3 w-3" strokeWidth={1.75} />
+                        <span>Ajuste Manual</span>
                       </button>
                     )}
 
@@ -1501,17 +1594,19 @@ export function CourtBoardView() {
                           type="button"
                           data-testid="choose-receive-btn"
                           onClick={() => chooseDefense('RECEIVE')}
-                          className="clip-slant-both font-display bg-emerald-500 px-4 py-1 text-sm font-extrabold uppercase italic tracking-wider text-slate-950 shadow transition hover:bg-emerald-400"
+                          className="clip-slant-both font-display inline-flex items-center gap-1 bg-emerald-500 px-3.5 py-1 text-xs font-extrabold uppercase italic tracking-wider text-slate-950 shadow transition hover:bg-emerald-400"
                         >
-                          🛡 Receber (Compra 1 carta)
+                          <Shield className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          <span>Receber (Compra 1)</span>
                         </button>
                         <button
                           type="button"
                           data-testid="choose-block-btn"
                           onClick={() => chooseDefense('BLOCK')}
-                          className="clip-slant-both font-display bg-violet-500 px-4 py-1 text-sm font-extrabold uppercase italic tracking-wider text-white shadow transition hover:bg-violet-400"
+                          className="clip-slant-both font-display inline-flex items-center gap-1 bg-violet-500 px-3.5 py-1 text-xs font-extrabold uppercase italic tracking-wider text-white shadow transition hover:bg-violet-400"
                         >
-                          🧱 Bloquear (Pula compra)
+                          <Layers className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          <span>Bloquear (Pula compra)</span>
                         </button>
                       </>
                     ) : (
@@ -1520,7 +1615,7 @@ export function CourtBoardView() {
                         data-testid="confirm-phase-btn"
                         disabled={!powers.canConfirmPhase}
                         onClick={confirmPhase}
-                        className="clip-slant-both font-display bg-gradient-to-r from-orange-500 to-amber-500 px-4 py-1 text-sm font-extrabold uppercase italic tracking-wider text-slate-950 shadow-[0_0_16px_rgba(249,115,22,0.35)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-35"
+                        className="clip-slant-both font-display bg-gradient-to-r from-orange-500 to-amber-500 px-3.5 py-1 text-xs font-extrabold uppercase italic tracking-wider text-slate-950 shadow-[0_0_16px_rgba(249,115,22,0.35)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-35"
                       >
                         {getConfirmButtonLabel()}
                       </button>
@@ -1534,7 +1629,7 @@ export function CourtBoardView() {
                           `passou / concedeu na fase de ${PHASE_NAMES_PT[game.phase]}`
                         )
                       }
-                      className={`clip-slant-both font-display px-4 py-1 text-sm font-extrabold uppercase italic tracking-wider transition ${
+                      className={`clip-slant-both font-display px-3 py-1 text-xs font-extrabold uppercase italic tracking-wider transition ${
                         !activeHasLegalPlay
                           ? 'animate-pulse bg-rose-600 text-white shadow-lg'
                           : 'bg-rose-700/85 text-rose-50 hover:bg-rose-600'
@@ -1568,6 +1663,11 @@ export function CourtBoardView() {
                   ? game.volley.activeBlockSlots
                   : []
               }
+              activeBallZone={
+                netClash.activeBallOwner === bottomPlayerId
+                  ? netClash.activeBallZone
+                  : null
+              }
               onHoverCard={setHoveredCard}
               onZoomCard={openZoomModal}
               onOpenPile={(title, cards) => setPileModal({ title, cards })}
@@ -1576,8 +1676,8 @@ export function CourtBoardView() {
         </div>
 
         {/* 4. INTERACTIVE HAND TRAY */}
-        <div className="shrink-0 px-2.5 pb-2 pt-1.5">
-          <div className="rounded-xl border border-slate-800/90 bg-[#0d1320]/95 px-3 py-2 shadow-lg">
+        <div className="shrink-0 px-2.5 pb-1.5 pt-1">
+          <div className="rounded-xl border border-slate-800/90 bg-[#0d1320]/95 px-3 py-1.5 shadow-lg">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2">
                 <span className="font-display text-sm font-extrabold uppercase tracking-wider text-white">
@@ -1608,7 +1708,7 @@ export function CourtBoardView() {
               </div>
             </div>
 
-            <div className="flex gap-2 overflow-x-auto pb-1 pt-3">
+            <div className="flex gap-2 overflow-x-auto pb-0.5 pt-1.5 2xl:pt-2.5">
               {controlledPlayer.hand.length === 0 ? (
                 <div className="w-full py-5 text-center text-xs text-slate-500">
                   Mão vazia.
@@ -1655,7 +1755,7 @@ export function CourtBoardView() {
                         e.preventDefault();
                         openZoomModal(inst.card);
                       }}
-                      className={`relative flex w-[92px] shrink-0 flex-col overflow-hidden rounded-lg border bg-slate-950 text-left transition-transform duration-150 ${ringClass} ${
+                      className={`relative flex w-[76px] shrink-0 flex-col overflow-hidden rounded-lg border bg-slate-950 text-left transition-transform duration-150 2xl:w-[92px] ${ringClass} ${
                         !isClickable ? 'cursor-default' : ''
                       }`}
                     >
@@ -1828,9 +1928,10 @@ export function CourtBoardView() {
                             <button
                               type="button"
                               onClick={() => openZoomModal(mulliganPreviewCard)}
-                              className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-orange-300 hover:bg-slate-700"
+                              className="inline-flex items-center gap-1 rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-orange-300 hover:bg-slate-700"
                             >
-                              🔍 Ampliar
+                              <ZoomIn className="h-3 w-3" strokeWidth={1.75} />
+                              <span>Ampliar</span>
                             </button>
                           </div>
                           <div className="mt-1 flex flex-wrap gap-2 text-[11px] font-bold text-slate-300">
@@ -1893,7 +1994,10 @@ export function CourtBoardView() {
         {game.phase === 'GAME_OVER' && game.winner && (
           <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
             <div className="w-full max-w-md rounded-2xl border border-orange-500/50 bg-[#0e1422] p-6 text-center shadow-2xl">
-              <div className="text-4xl">🏆🏐</div>
+              <div className="mx-auto flex items-center justify-center gap-2 text-amber-400">
+                <Trophy className="h-8 w-8" strokeWidth={1.75} />
+                <VolleyballSvg className="h-8 w-8" />
+              </div>
               <h2 className="font-display mt-2 text-3xl font-extrabold uppercase italic tracking-wide text-white">
                 {game.players[game.winner].name} Venceu!
               </h2>
@@ -2037,8 +2141,9 @@ export function CourtBoardView() {
           >
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-display text-xl font-extrabold uppercase text-white">
-                  ⚙ Ajuste Manual de Poder & Efeitos
+                <h3 className="font-display inline-flex items-center gap-2 text-xl font-extrabold uppercase text-white">
+                  <SlidersHorizontal className="h-5 w-5 text-orange-400" strokeWidth={1.75} />
+                  <span>Ajuste Manual de Poder & Efeitos</span>
                 </h3>
                 <p className="text-xs text-slate-400">
                   Fallback manual para efeitos específicos — aplicado a{' '}
@@ -2190,9 +2295,10 @@ export function CourtBoardView() {
                       filterSchool: 'Karasuno',
                     });
                   }}
-                  className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 font-bold text-emerald-200 hover:bg-emerald-500/25"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 font-bold text-emerald-200 hover:bg-emerald-500/25"
                 >
-                  🔍 Buscar Topo 3 (Karasuno)
+                  <Search className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Buscar Topo 3 (Karasuno)</span>
                 </button>
                 <button
                   type="button"
@@ -2200,9 +2306,10 @@ export function CourtBoardView() {
                     setManualModalOpen(false);
                     triggerManualPrompt('search-top');
                   }}
-                  className="rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-2 font-bold text-sky-200 hover:bg-sky-500/25"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-2 font-bold text-sky-200 hover:bg-sky-500/25"
                 >
-                  🔍 Buscar Topo 3 (Livre)
+                  <Search className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Buscar Topo 3 (Livre)</span>
                 </button>
                 <button
                   type="button"
@@ -2296,7 +2403,7 @@ export function CourtBoardView() {
                 >
                   {decks.map((d) => (
                     <option key={d.id} value={d.id}>
-                      {d.isPrebuilt ? '★ ' : ''}
+                      {d.isPrebuilt ? '[Pronto] ' : ''}
                       {d.name}
                     </option>
                   ))}
@@ -2314,7 +2421,7 @@ export function CourtBoardView() {
                 >
                   {decks.map((d) => (
                     <option key={d.id} value={d.id}>
-                      {d.isPrebuilt ? '★ ' : ''}
+                      {d.isPrebuilt ? '[Pronto] ' : ''}
                       {d.name}
                     </option>
                   ))}

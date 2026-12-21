@@ -28,6 +28,14 @@ export interface PublicRoomSummary {
   createdAt: string;
 }
 
+export interface RoomChatMessage {
+  id: string;
+  seat: PlayerId;
+  senderName: string;
+  text: string;
+  createdAt: string;
+}
+
 export interface CreateRoomMetadata {
   isPublic?: boolean;
   roomName?: string;
@@ -68,6 +76,8 @@ export interface OnlineSocketHandlers {
   onRoomReconnected: (payload: { roomCode: string; seat: PlayerId }) => void;
   onRoomState: (payload: RoomStatePayload) => void;
   onActionError: (payload: ActionErrorPayload) => void;
+  onChatMessage?: (payload: RoomChatMessage) => void;
+  onChatHistory?: (payload: RoomChatMessage[]) => void;
 }
 
 class OnlineSocketClient {
@@ -183,6 +193,16 @@ class OnlineSocketClient {
       }
     });
 
+    socket.on('chat_message', (payload: RoomChatMessage) => {
+      this.handlers?.onChatMessage?.(payload);
+    });
+
+    socket.on('chat_history', (payload: RoomChatMessage[]) => {
+      if (Array.isArray(payload)) {
+        this.handlers?.onChatHistory?.(payload);
+      }
+    });
+
     this.socket = socket;
     return socket;
   }
@@ -237,6 +257,10 @@ class OnlineSocketClient {
 
   emitGameAction(action: OnlineGameAction): void {
     this.socket?.emit('game_action', action);
+  }
+
+  emitChatMessage(text: string): void {
+    this.socket?.emit('chat_message', { text });
   }
 
   disconnect(): void {

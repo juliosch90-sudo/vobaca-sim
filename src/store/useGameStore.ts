@@ -33,6 +33,7 @@ import {
   type OnlineConnectionStatus,
   onlineSocket,
   type PublicRoomTag,
+  type RoomChatMessage,
 } from '../services/onlineSocket';
 import { fetchCardCatalog } from '../services/cardCatalog';
 
@@ -158,6 +159,7 @@ interface GameStore {
   onlineSessionToken: string | null;
   onlineWaitingForOpponent: boolean;
   onlineError: string | null;
+  onlineChatMessages: RoomChatMessage[];
   opponentDisconnectedUntil: number | null;
   connectOnlineServer: () => void;
   tryAutoReconnectOnline: () => void;
@@ -173,6 +175,7 @@ interface GameStore {
     nickname: string,
     deckId?: string
   ) => void;
+  sendOnlineChatMessage: (text: string) => void;
   forfeitOnlineMatch: () => void;
   clearOnlineError: () => void;
 
@@ -402,6 +405,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   onlineSessionToken: null,
   onlineWaitingForOpponent: false,
   onlineError: null,
+  onlineChatMessages: [],
   opponentDisconnectedUntil: null,
 
   connectOnlineServer: () => {
@@ -434,6 +438,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           onlineSeat: payload.seat,
           onlineWaitingForOpponent: true,
           onlineError: null,
+          onlineChatMessages: [],
         });
       },
       onRoomCancelled: () => {
@@ -447,6 +452,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           onlineSeat: null,
           onlineWaitingForOpponent: false,
           onlineError: null,
+          onlineChatMessages: [],
         });
       },
       onRoomJoined: (payload) => {
@@ -460,6 +466,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           onlineSeat: payload.seat,
           onlineWaitingForOpponent: false,
           onlineError: null,
+          onlineChatMessages: [],
         });
       },
       onRoomReconnected: (payload) => {
@@ -504,10 +511,23 @@ export const useGameStore = create<GameStore>((set, get) => ({
             onlineSessionToken: null,
             onlineSeat: null,
             onlineWaitingForOpponent: false,
+            onlineChatMessages: [],
           });
           return;
         }
         set({ onlineError: payload.message });
+      },
+      onChatHistory: (messages) => {
+        set({ onlineChatMessages: messages.slice(-50) });
+      },
+      onChatMessage: (msg) => {
+        set((state) => {
+          if (state.onlineChatMessages.some((m) => m.id === msg.id)) {
+            return state;
+          }
+          const next = [...state.onlineChatMessages, msg];
+          return { onlineChatMessages: next.slice(-50) };
+        });
       },
     });
   },
@@ -657,6 +677,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
   },
 
+  sendOnlineChatMessage: (text) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const { game } = get();
+    if (game?.mode !== 'online' || !onlineSocket.isConnected()) return;
+    onlineSocket.emitChatMessage(trimmed.slice(0, 160));
+  },
+
   forfeitOnlineMatch: () => {
     const { game } = get();
     if (game?.mode === 'online' && game.phase !== 'GAME_OVER') {
@@ -753,6 +781,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       onlineWaitingForOpponent: false,
       opponentDisconnectedUntil: null,
       onlineError: null,
+      onlineChatMessages: [],
       activeTab: 'HOME',
     });
   },

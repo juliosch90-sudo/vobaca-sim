@@ -14,6 +14,7 @@ import { SocketRateLimiter } from './rateLimit.js';
 import { type OnlineRoom, RoomManager } from './roomManager.js';
 import {
   cancelRoomSchema,
+  chatMessageSchema,
   createRoomSchema,
   gameActionSchema,
   joinPublicRoomSchema,
@@ -40,6 +41,8 @@ export interface CreateServerOptions {
   rateLimitWindowMs?: number;
   createRoomRateLimitMax?: number;
   httpRoomsRateLimitMax?: number;
+  chatMinIntervalMs?: number;
+  chatRateLimitMax?: number;
   statsThrottleMs?: number;
   roomsThrottleMs?: number;
   serveStatic?: boolean;
@@ -168,6 +171,12 @@ export function createVobacaServer(
     options.httpRoomsRateLimitMax ?? 120,
     10_000
   );
+  const chatRateLimiter = new SocketRateLimiter(
+    options.chatRateLimitMax ?? 5,
+    5_000
+  );
+  const chatMinIntervalMs = options.chatMinIntervalMs ?? 700;
+  const lastChatSentAt = new Map<string, number>();
 
   function broadcastRoomState(room: OnlineRoom): void {
     const seats = [room.seats.p1, room.seats.p2];
@@ -504,6 +513,9 @@ export function createVobacaServer(
         sessionToken: res.sessionToken,
         seat: res.seat,
       });
+      if (res.room.chatHistory.length > 0) {
+        socket.emit('chat_history', res.room.chatHistory);
+      }
       broadcastRoomState(res.room);
       scheduleStatsBroadcast();
     });
@@ -540,6 +552,9 @@ export function createVobacaServer(
         sessionToken: res.sessionToken,
         seat: res.seat,
       });
+      if (res.room.chatHistory.length > 0) {
+        socket.emit('chat_history', res.room.chatHistory);
+      }
       broadcastRoomState(res.room);
       scheduleStatsBroadcast();
     });
@@ -567,6 +582,7 @@ export function createVobacaServer(
       }
 
       socket.join(res.room.roomCode);
+      socket.emit('chat_history', res.room.chatHistory);
       if (res.waitingForOpponent) {
         socket.emit('room_created', {
           roomCode: res.room.roomCode,
@@ -629,9 +645,56 @@ export function createVobacaServer(
       }
     });
 
+    socket.on('chat_message', (rawPayload: unknown) => {
+      if (!guardRate()) return;
+      const now = Date.now();
+      const prevSent = lastChatSentAt.get(socket.id) ?? 0;
+      if (chatMinIntervalMs > 0 && now - prevSent < chatMinIntervalMs) {
+        emitActionError(
+          socket.id,
+          'Aguarde um instante antes de enviar outra mensagem.',
+          'CHAT_RATE_LIMITED'
+        );
+        return;
+      }
+      if (!chatRateLimiter.allow(socket.id)) {
+        emitActionError(
+          socket.id,
+          'Limite de mensagens atingido (máx. 5 em 5s). Aguarde um instante.',
+          'CHAT_RATE_LIMITED'
+        );
+        return;
+      }
+
+      const parsed = chatMessageSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        emitActionError(socket.id, 'Mensagem inválida.', 'INVALID_CHAT');
+        return;
+      }
+
+      const res = roomManager.addChatMessage(socket.id, parsed.data.text);
+      if (!res.ok) {
+        if (!res.ignore) {
+          emitActionError(socket.id, res.error, 'CHAT_REJECTED');
+        }
+        return;
+      }
+
+      lastChatSentAt.set(socket.id, now);
+      // Deliver STRICTLY to the 2 seats of this room (never global or cross-room)
+      const seats = [res.room.seats.p1, res.room.seats.p2];
+      for (const seatObj of seats) {
+        if (seatObj && seatObj.socketId && seatObj.connected) {
+          io.to(seatObj.socketId).emit('chat_message', res.message);
+        }
+      }
+    });
+
     socket.on('disconnect', () => {
       rateLimiter.clear(socket.id);
       createRoomRateLimiter.clear(socket.id);
+      chatRateLimiter.clear(socket.id);
+      lastChatSentAt.delete(socket.id);
       roomManager.handleDisconnect(socket.id);
       scheduleStatsBroadcast();
     });

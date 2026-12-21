@@ -30,6 +30,7 @@ import {
   type PublicRoomDeckType,
   type PublicRoomSummary,
   type PublicRoomTag,
+  type RoomChatMessage,
 } from './schemas.js';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -37,6 +38,8 @@ const ROOM_CODE_LENGTH = 6;
 const DISCONNECT_GRACE_MS = 60_000; // 60s grace period before W.O.
 const ROOM_INACTIVE_TTL_MS = 30 * 60_000; // 30 minutes inactivity cleanup
 const MAX_PUBLIC_ROOMS_LIST = 50;
+const MAX_CHAT_HISTORY = 50;
+const MAX_CHAT_MESSAGE_LENGTH = 160;
 
 const secureRandomInt: RandomIntFn = (maxExclusive: number) => {
   if (maxExclusive <= 1) return 0;
@@ -85,6 +88,21 @@ export function sanitizeDisplayText(
   return cleaned.length > 0 ? cleaned : fallback;
 }
 
+export function sanitizeChatText(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[<>]/g, '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_CHAT_MESSAGE_LENGTH)
+    .trim();
+  return cleaned.length > 0 ? cleaned : null;
+}
+
 export function sanitizeRoomTag(raw: unknown): PublicRoomTag {
   if (typeof raw === 'string') {
     const trimmed = raw.trim();
@@ -124,6 +142,7 @@ export interface OnlineRoom {
     p2: RoomSeat | null;
   };
   state: GameState | null;
+  chatHistory: RoomChatMessage[];
 }
 
 export type RoomBroadcastFn = (room: OnlineRoom) => void;
@@ -339,6 +358,7 @@ export class RoomManager {
       lastActivityAt: now,
       seats: { p1: p1Seat, p2: null },
       state: null,
+      chatHistory: [],
     };
 
     this.rooms.set(roomCode, room);
@@ -966,6 +986,47 @@ export class RoomManager {
     }
 
     return { ok: false, error: 'Ação desconhecida ou não permitida.' };
+  }
+
+  addChatMessage(
+    socketId: string,
+    rawText: unknown
+  ):
+    | { ok: true; room: OnlineRoom; message: RoomChatMessage }
+    | { ok: false; error: string; ignore?: boolean } {
+    const binding = this.socketToRoom.get(socketId);
+    if (!binding) {
+      return { ok: false, error: 'Você não está em nenhuma sala ativa.' };
+    }
+    const room = this.rooms.get(binding.roomCode);
+    if (!room) {
+      return { ok: false, error: 'Sala não encontrada ou já encerrada.' };
+    }
+    const seatObj = binding.seat === 'p1' ? room.seats.p1 : room.seats.p2;
+    if (!seatObj || seatObj.socketId !== socketId) {
+      return { ok: false, error: 'Sessão inválida para enviar mensagem.' };
+    }
+
+    const text = sanitizeChatText(rawText);
+    if (!text) {
+      return { ok: false, error: 'Mensagem vazia.', ignore: true };
+    }
+
+    const message: RoomChatMessage = {
+      id: crypto.randomUUID(),
+      seat: binding.seat,
+      senderName: seatObj.nickname || (binding.seat === 'p1' ? 'P1' : 'P2'),
+      text,
+      createdAt: new Date().toISOString(),
+    };
+
+    room.chatHistory.push(message);
+    if (room.chatHistory.length > MAX_CHAT_HISTORY) {
+      room.chatHistory.splice(0, room.chatHistory.length - MAX_CHAT_HISTORY);
+    }
+    room.lastActivityAt = Date.now();
+
+    return { ok: true, room, message };
   }
 
   getSanitizedStateForSeat(room: OnlineRoom, seat: PlayerId): GameState | null {

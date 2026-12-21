@@ -19,6 +19,18 @@ export interface PublicRoomSummary {
   createdAt: string;
 }
 
+export interface RoomChatMessage {
+  id: string;
+  seat: 'p1' | 'p2';
+  senderName: string;
+  text: string;
+  createdAt: string;
+}
+
+export const chatMessageSchema = z.object({
+  text: z.string().max(500),
+});
+
 const deckEntrySchema = z.object({
   cardId: z.string().trim().min(1).max(64),
   count: z.number().int().min(1).max(40),
