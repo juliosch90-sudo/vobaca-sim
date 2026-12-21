@@ -6,6 +6,7 @@ import type {
 } from '../types/effects.js';
 
 import { parseJpRegisteredCardSkill } from './jpCardSkillRegistry.js';
+import { parseEnRegisteredCardSkill } from './enCardSkillRegistry.js';
 
 const ALL_COURT_TRIGGERS = [
   'ON_SERVE',
@@ -127,6 +128,8 @@ export function parseRegisteredCardSkill(card: Card): ParsedSkillResult | null {
     (card.cardNo.endsWith('-EN') ? card.cardNo : (card.baseId ?? card.cardNo));
   const jpResult = parseJpRegisteredCardSkill(card, lookupKey);
   if (jpResult) return jpResult;
+  const enResult = parseEnRegisteredCardSkill(card, lookupKey);
+  if (enResult) return enResult;
 
   switch (lookupKey) {
     // =========================================================================

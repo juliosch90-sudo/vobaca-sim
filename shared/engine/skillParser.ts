@@ -174,7 +174,7 @@ function extractFilterFromClause(clause: string): CardFilterSpec {
   const quoteRegex = /["“]([^"”]+)["”]/g;
   let m: RegExpExecArray | null;
   while ((m = quoteRegex.exec(clause)) !== null) {
-    const name = m[1].trim();
+    const name = m[1].trim().replace(/[,.\s]+$/g, '').trim();
     if (name.length > 0) quotedNames.push(name);
   }
   if (quotedNames.length > 0) {
@@ -686,29 +686,78 @@ export function parseCardSkill(card: Card): ParsedSkillResult {
         ],
       };
 
+      const detectUnmapped = (
+        acts: EffectAction[],
+        condObj: ParsedSkillResult['condition']
+      ): boolean => {
+        const aj = JSON.stringify(acts);
+        const cj = JSON.stringify(condObj ?? {});
+        if (triggers.length === 0) return true;
+        if (/\[turn\s*1\]|\[once\s+per\s+turn\]/i.test(raw)) return true;
+        if (/if\s+all\s+of\s+your\s+characters\s+are/i.test(body) && !/requireAllCharacters/i.test(cj)) return true;
+        if (/if\s+there\s+are\s+\d+\s+or\s+more\s+.*in\s+your\s+drop\s+area/i.test(body)) return true;
+        if (/if\s+the\s+card\s+you\s+paid\s+is/i.test(body) && !/PAY_GUTS_CHECK_FILTER/i.test(aj)) return true;
+        if (/if\s+this\s+character\s+entered\s+on\s+top\s+of/i.test(body) && !/requireEnteredOn/i.test(cj)) return true;
+        if (/reveal\s+the\s+top\s+card\s+of\s+your\s+deck\.\s*if\s+that\s+card\s+is/i.test(body) && !/REVEAL_TOP/i.test(aj)) return true;
+        if (/you\s+may\s+discard\s+\d+.*to\s+use\s+this\s+skill/i.test(body) && !/SELECT_FROM_HAND/i.test(aj)) return true;
+        if (/pay\s+\d+\s+guts/i.test(body) && !/PAY_GUTS/i.test(aj)) return true;
+        if (/play\s+(up\s+to\s+)?\d+.*guts/i.test(body) && !/ENTER_GUTS/i.test(aj)) return true;
+        if (/choose\s+1\s+parameter/i.test(body) && !/CHOOSE_OPTION/i.test(aj)) return true;
+        if (/during\s+your\s+opponent['’]s\s+next\s+turn/i.test(body) && !/SET_OPPONENT|SET_TURN_FLAGS/i.test(aj)) return true;
+        if (/without\s+an\s+ability/i.test(body) && !/noAbility/i.test(aj)) return true;
+        if (/add\s+up\s+to\s+1\s+["“].+["”]\s+and\s+up\s+to\s+1/i.test(body) && !/SELECT_ONE_PER_NAME_FROM_DROP/i.test(aj)) return true;
+        return false;
+      };
+
+      const allActs = [...prefixActions, choiceAction];
+      const condObj = Object.keys(condition).length ? condition : undefined;
       return {
         triggers,
-        actions: [...prefixActions, choiceAction],
-        hasUnmappedLogic: false,
-        condition: Object.keys(condition).length ? condition : undefined,
+        actions: allActs,
+        hasUnmappedLogic: detectUnmapped(allActs, condObj),
+        condition: condObj,
         summary: `Habilidade opcional (${costLabels.join(' + ')})`,
       };
     }
   }
 
+  const detectUnmappedGeneric = (
+    acts: EffectAction[],
+    condObj: ParsedSkillResult['condition']
+  ): boolean => {
+    const aj = JSON.stringify(acts);
+    const cj = JSON.stringify(condObj ?? {});
+    if (triggers.length === 0) return true;
+    if (/\[turn\s*1\]|\[once\s+per\s+turn\]/i.test(raw)) return true;
+    if (/if\s+all\s+of\s+your\s+characters\s+are/i.test(body) && !/requireAllCharacters/i.test(cj)) return true;
+    if (/if\s+there\s+are\s+\d+\s+or\s+more\s+.*in\s+your\s+drop\s+area/i.test(body)) return true;
+    if (/if\s+the\s+card\s+you\s+paid\s+is/i.test(body) && !/PAY_GUTS_CHECK_FILTER/i.test(aj)) return true;
+    if (/if\s+this\s+character\s+entered\s+on\s+top\s+of/i.test(body) && !/requireEnteredOn/i.test(cj)) return true;
+    if (/reveal\s+the\s+top\s+card\s+of\s+your\s+deck\.\s*if\s+that\s+card\s+is/i.test(body) && !/REVEAL_TOP/i.test(aj)) return true;
+    if (/you\s+may\s+discard\s+\d+.*to\s+use\s+this\s+skill/i.test(body) && !/SELECT_FROM_HAND/i.test(aj)) return true;
+    if (/pay\s+\d+\s+guts/i.test(body) && !/PAY_GUTS/i.test(aj)) return true;
+    if (/play\s+(up\s+to\s+)?\d+.*guts/i.test(body) && !/ENTER_GUTS/i.test(aj)) return true;
+    if (/choose\s+1\s+parameter/i.test(body) && !/CHOOSE_OPTION/i.test(aj)) return true;
+    if (/during\s+your\s+opponent['’]s\s+next\s+turn/i.test(body) && !/SET_OPPONENT|SET_TURN_FLAGS/i.test(aj)) return true;
+    if (/without\s+an\s+ability/i.test(body) && !/noAbility/i.test(aj)) return true;
+    if (/add\s+up\s+to\s+1\s+["“].+["”]\s+and\s+up\s+to\s+1/i.test(body) && !/SELECT_ONE_PER_NAME_FROM_DROP/i.test(aj)) return true;
+    return false;
+  };
+
   // CASE B: Modal "Choose one of the following. ▶ ... ▶ ..." (without outer cost)
   if (/choose\s+one\s+of\s+the\s+following/i.test(body) && body.includes('▶')) {
     const actions = parseModalChooseOne(body, card);
     const chooseNode = actions.find((a) => a.type === 'CHOOSE_OPTION');
+    const condObj = Object.keys(condition).length ? condition : undefined;
     const hasUnmappedLogic =
-      chooseNode?.type === 'CHOOSE_OPTION'
+      (chooseNode?.type === 'CHOOSE_OPTION'
         ? chooseNode.options.some((o) => o.actions.length === 0)
-        : true;
+        : true) || detectUnmappedGeneric(actions, condObj);
     return {
       triggers,
       actions,
       hasUnmappedLogic,
-      condition: Object.keys(condition).length ? condition : undefined,
+      condition: condObj,
       summary: 'Escolha modal',
     };
   }
@@ -721,11 +770,15 @@ export function parseCardSkill(card: Card): ParsedSkillResult {
       body
     );
 
+  const condObj = Object.keys(condition).length ? condition : undefined;
   return {
     triggers,
     actions: directActions,
-    hasUnmappedLogic: directActions.length === 0 || hasComplexKeywords,
-    condition: Object.keys(condition).length ? condition : undefined,
+    hasUnmappedLogic:
+      directActions.length === 0 ||
+      hasComplexKeywords ||
+      detectUnmappedGeneric(directActions, condObj),
+    condition: condObj,
     summary:
       directActions.length > 0
         ? directActions.map((a) => a.type).join(' → ')
