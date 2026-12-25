@@ -1207,7 +1207,13 @@ export function processActionQueue(
       const evCount = player.eventArea.length;
       const okMin = action.minCount === undefined || evCount >= action.minCount;
       const okMax = action.maxCount === undefined || evCount <= action.maxCount;
-      if (okMin && okMax) {
+      const okSchool =
+        !action.requireAllCharactersSchool ||
+        allCourtCharactersMatchSchool(
+          player.court,
+          action.requireAllCharactersSchool
+        );
+      if (okMin && okMax && okSchool) {
         const followUps: QueuedEffectItem[] = action.actions.map((sub) => ({
           id: nextEffectId('q'),
           playerId,
@@ -1217,6 +1223,42 @@ export function processActionQueue(
           action: sub,
         }));
         state = { ...state, actionQueue: [...followUps, ...state.actionQueue] };
+      }
+      continue;
+    }
+
+    if (action.type === 'MODIFY_POWER_PER_EVENT_DIV') {
+      const steps =
+        action.divisor > 0
+          ? Math.floor(player.eventArea.length / action.divisor)
+          : 0;
+      const delta = steps * action.amountPerStep;
+      if (delta !== 0) {
+        const buffKey =
+          action.stat === 'serve'
+            ? 'serveBuff'
+            : action.stat === 'receive'
+              ? 'receiveBuff'
+              : action.stat === 'toss'
+                ? 'tossBuff'
+                : action.stat === 'attack'
+                  ? 'attackBuff'
+                  : 'blockBuff';
+        const logs = appendEffectLog(
+          state.logs,
+          state.setNumber,
+          state.phase,
+          playerId,
+          `[Efeito] ${action.note ?? sourceCard.name}: +${delta} ${action.stat.toUpperCase()} (${player.eventArea.length} carta(s) na Event Area ÷ ${action.divisor}).`
+        );
+        state = {
+          ...state,
+          modifiers: {
+            ...state.modifiers,
+            [buffKey]: state.modifiers[buffKey] + delta,
+          },
+          logs,
+        };
       }
       continue;
     }

@@ -445,12 +445,10 @@ describe('Etapa 3 — Validação Comportamental Real de TODAS as 188 Skills Ún
   // Reactive-only passive cards whose real trigger runs in rallyMachine on another card entering:
   const PASSIVE_ON_OTHER_ENTER = new Set(['HV-P03-047', 'HV-P04-021', 'HV-P04-048']);
 
-  it('confirma contagem exata: 188 skills JP únicas (não-alias) + 12 aliases com skill = 200', () => {
-    // Breakdown: D04(6) + P03(65) + P04(78) + PR non-alias(24) + HVBP non-alias(3) + HVBP2(0 non-alias) = 176?
-    // Wait: let's check exact split (unique baseIds with skill = 188, of which 12 have aliasOf!)
-    expect(allJpSkillCards.length).toBe(188);
-    expect(aliasSkills.length).toBe(12);
-    expect(uniqueNonAliasSkills.length).toBe(176);
+  it('confirma contagem exata: 194 skills JP únicas (181 próprias + 13 aliases com skill)', () => {
+    expect(allJpSkillCards.length).toBe(194);
+    expect(aliasSkills.length).toBe(13);
+    expect(uniqueNonAliasSkills.length).toBe(181);
   });
 
   it('executa TODAS as 188 skills JP (176 próprias + 12 aliases) validando delta real no GameState + conservação de 40 cartas + Deck-Out (deck=0)', () => {

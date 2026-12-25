@@ -105,8 +105,8 @@ async function run() {
       .locator('[data-testid="lobby-catalog-count-badge"]')
       .innerText();
     assert(
-      catalogBadge.includes('738') && !catalogBadge.includes('344'),
-      `Badge do catálogo no Lobby deve refletir 738 cartas dinamicamente (encontrado: ${catalogBadge})`
+      catalogBadge.includes('745') && !catalogBadge.includes('344'),
+      `Badge do catálogo no Lobby deve refletir 745 cartas dinamicamente (encontrado: ${catalogBadge})`
     );
 
     await page1.screenshot({
@@ -223,6 +223,63 @@ async function run() {
       !(await page1.getByRole('button', { name: /Jogar Deck/i }).isDisabled()),
       'Deck 40/40 com 8 Eventos e >4 cópias repetidas deve ser Válido!'
     );
+
+    // Verify HV-PR-101 is classified as Event (official override), counts toward 8-Event limit, and all 7 new promo WebPs load + open zoom!
+    await page1.locator('[data-testid="nav-tab-DATABASE"]').click();
+    await page1.waitForSelector('input[placeholder*="Buscar nome"]', { timeout: 5000 });
+    const dbSearch = page1.locator('input[placeholder*="Buscar nome"]');
+    const dbTypeSelect = page1.locator('select').nth(1);
+    await dbTypeSelect.selectOption('Event');
+    await dbSearch.fill('HV-PR-101');
+    await page1.waitForTimeout(200);
+    const pr101Img = page1.locator('img[src="/cards/HV-PR-101.webp"]').first();
+    assert(
+      await pr101Img.isVisible(),
+      'HV-PR-101 deve aparecer filtrada como Event na Base de Cartas'
+    );
+    await dbTypeSelect.selectOption('ALL');
+    for (const newId of [
+      'HV-PR-097',
+      'HV-PR-097-PR',
+      'HV-PR-098',
+      'HV-PR-099',
+      'HV-PR-100',
+      'HV-PR-101',
+      'HV-PR-106',
+    ]) {
+      await dbSearch.fill(newId);
+      await page1.waitForTimeout(150);
+      const img = page1.locator(`img[src="/cards/${newId}.webp"]`).first();
+      await img.waitFor({ state: 'visible', timeout: 5000 });
+      const loaded = await img.evaluate(
+        (el: HTMLImageElement) => el.complete && el.naturalWidth > 0
+      );
+      assert(loaded, `Imagem /cards/${newId}.webp não carregou na Base de Cartas`);
+      if (newId === 'HV-PR-097-PR' || newId === 'HV-PR-101') {
+        await img.click();
+        await page1.waitForSelector('[data-testid="card-zoom-modal"]', { timeout: 3000 });
+        await page1.keyboard.press('Escape');
+        await page1.waitForTimeout(150);
+      }
+    }
+
+    // Back to Deckbuilder and verify HV-PR-101 counts toward the 8-Event limit
+    await page1.locator('[data-testid="nav-tab-DECKBUILDER"]').click();
+    await page1.waitForSelector('input[placeholder*="Buscar nome"]', { timeout: 5000 });
+    await page1.getByRole('button', { name: '+ Novo' }).click();
+    const ev101Search = page1.locator('input[placeholder*="Buscar nome"]');
+    await ev101Search.fill('HV-PR-101');
+    await page1.waitForTimeout(150);
+    const pr101DeckCard = page1.locator('div.group.relative.flex.cursor-pointer').first();
+    for (let i = 0; i < 9; i++) {
+      await pr101DeckCard.click();
+    }
+    const pr101DeckBody = await page1.locator('body').innerText();
+    assert(
+      pr101DeckBody.includes('9/8') || pr101DeckBody.includes('8 Eventos'),
+      'HV-PR-101 deve contar no limite oficial de 8 Eventos no Deckbuilder'
+    );
+    await page1.getByRole('button', { name: 'Excluir' }).click();
 
     // Reload page and confirm custom deck persisted in localStorage AND triggers Online Skill Manual warning!
     await page1.reload({ waitUntil: 'networkidle' });

@@ -3012,6 +3012,216 @@ export function lookupJpP04CardSkill(
         summary: '9 Guts totais da quadra → Compra 3 cartas',
       };
 
+    case 'HV-PR-097': // Tobio Kageyama (P & PR) [Enter][Set Area]
+      return {
+        triggers: ['ON_TOSS'],
+        actions: [
+          {
+            type: 'CHOOSE_OPTION',
+            promptTitle: `${card.name} — Descartar 1 Karasuno + Pagar 2 Guts?`,
+            promptDescription:
+              'Descarte 1 carta Karasuno da mão e pague 2 Guts do Set: +2 SET e recupere até 1 "FOUR SET" (Open Attack) da Área de Eventos.',
+            options: [
+              {
+                id: 'pay_pr097_kageyama',
+                label: 'Descartar 1 Karasuno + Pagar 2 Guts (+2 SET + FOUR SET)',
+                requiresHandCards: 1,
+                requiresHandFilter: { school: 'Karasuno', label: 'Carta Karasuno' },
+                requiresGuts: { count: 2, zones: ['toss'] },
+                actions: [
+                  {
+                    type: 'SELECT_FROM_HAND',
+                    minPick: 1,
+                    maxPick: 1,
+                    destination: 'drop',
+                    filter: { school: 'Karasuno', label: 'Carta Karasuno' },
+                    promptTitle: `${card.name} — Descartar 1 Karasuno`,
+                  },
+                  { type: 'PAY_GUTS', count: 2, zones: ['toss'] },
+                  { type: 'MODIFY_POWER', stat: 'toss', amount: 2, note: card.name },
+                  {
+                    type: 'SELECT_FROM_EVENT_AREA',
+                    minPick: 0,
+                    maxPick: 1,
+                    destination: 'hand',
+                    filter: {
+                      names: ['FOUR SET', 'Open Attack'],
+                      label: 'FOUR SET (Open Attack)',
+                    },
+                    promptTitle: `${card.name} — Recuperar "FOUR SET" da Área de Eventos`,
+                  },
+                ],
+              },
+              { id: 'skip', label: 'Não ativar', actions: [] },
+            ],
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: 'Descarta 1 Karasuno + 2 Guts → +2 SET + até 1 "FOUR SET" da Event Area',
+      };
+
+    case 'HV-PR-098': // Kei Tsukishima (P, Reactive in Set Area when Tsutomu Goshiki enters Attack)
+      return {
+        triggers: ['ON_ATTACK'],
+        actions: [
+          {
+            type: 'CHOOSE_OPTION',
+            promptTitle: `${card.name} — Reação: Goshiki entrou no Ataque (2 Guts)?`,
+            promptDescription:
+              'Pague 2 Guts do Set: +2 ATK em Tsutomu Goshiki, revele o topo 3 e adicione até 1 Evento Pseudo-Youth à mão (restante ao fundo).',
+            options: [
+              {
+                id: 'react_pr098_tsukishima',
+                label: 'Pagar 2 Guts (Set) → +2 ATK + Busca Topo 3 (Evento Pseudo-Youth)',
+                requiresGuts: { count: 2, zones: ['toss'] },
+                actions: [
+                  { type: 'PAY_GUTS', count: 2, zones: ['toss'] },
+                  { type: 'MODIFY_POWER', stat: 'attack', amount: 2, note: card.name },
+                  {
+                    type: 'SEARCH_TOP_DECK',
+                    lookCount: 3,
+                    minPick: 0,
+                    maxPick: 1,
+                    restDestination: 'bottom',
+                    filter: {
+                      school: 'Pseudo-Youth',
+                      cardType: 'Event',
+                      label: 'Evento Pseudo-Youth',
+                    },
+                    promptTitle: `${card.name} — Revelar Topo 3 (Evento Pseudo-Youth)`,
+                  },
+                ],
+              },
+              { id: 'skip', label: 'Não ativar', actions: [] },
+            ],
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: '[Reativo] Goshiki no Ataque → 2 Guts (Set): +2 ATK + Topo 3 Evento Pseudo-Youth',
+      };
+
+    case 'HV-PR-099': // Tsutomu Goshiki (P) [Enter][Attack Area]
+      return {
+        triggers: ['ON_ATTACK'],
+        condition: { requireAllCharactersSchool: 'Pseudo-Youth' },
+        actions: [
+          {
+            type: 'CHOOSE_OPTION',
+            promptTitle: `${card.name} — Pagar 2 Guts (Pseudo-Youth)?`,
+            promptDescription:
+              'Se todos os seus personagens forem Pseudo-Youth, pague 2 Guts: +1 ATK, +1 ATK a cada 3 cartas na Event Area e Ofensiva protegida contra redução no próximo turno adversário.',
+            options: [
+              {
+                id: 'pay_pr099_goshiki',
+                label: 'Pagar 2 Guts (+1 ATK + Event Area÷3 + Ofensiva protegida)',
+                requiresGuts: { count: 2, zones: ['attack'] },
+                actions: [
+                  { type: 'PAY_GUTS', count: 2, zones: ['attack'] },
+                  { type: 'MODIFY_POWER', stat: 'attack', amount: 1, note: card.name },
+                  {
+                    type: 'MODIFY_POWER_PER_EVENT_DIV',
+                    stat: 'attack',
+                    divisor: 3,
+                    amountPerStep: 1,
+                    note: `${card.name} (Event Area ÷ 3)`,
+                  },
+                  {
+                    type: 'SET_TURN_FLAGS',
+                    opponentNextOffenseProtected: true,
+                  },
+                ],
+              },
+              { id: 'skip', label: 'Não ativar', actions: [] },
+            ],
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: 'All Pseudo-Youth + 2 Guts → +1 ATK + (+1/3 Event Area) + Ofensiva protegida',
+      };
+
+    case 'HV-PR-100': // Takeru Nakashima (P) [Enter][Receive Area][Attack Area]
+      return {
+        triggers: ['ON_RECEIVE', 'ON_ATTACK'],
+        actions: [
+          {
+            type: 'CHOOSE_OPTION',
+            promptTitle: `${card.name} — Descartar 1 Wakutani Minami (+3 Parâmetro)?`,
+            promptDescription:
+              'Descarte 1 carta Wakutani Minami da mão para escolher 1 parâmetro e dar +3.',
+            options: [
+              {
+                id: 'pay_pr100_nakashima',
+                label: 'Descartar 1 Wakutani Minami (+3 em 1 Parâmetro)',
+                requiresHandCards: 1,
+                requiresHandFilter: {
+                  school: 'Wakutani Minami',
+                  label: 'Carta Wakutani Minami',
+                },
+                actions: [
+                  {
+                    type: 'SELECT_FROM_HAND',
+                    minPick: 1,
+                    maxPick: 1,
+                    destination: 'drop',
+                    filter: {
+                      school: 'Wakutani Minami',
+                      label: 'Carta Wakutani Minami',
+                    },
+                    promptTitle: `${card.name} — Descartar 1 Wakutani Minami`,
+                  },
+                  {
+                    type: 'CHOOSE_OPTION',
+                    promptTitle: `${card.name} — Escolher Parâmetro (+3)`,
+                    promptDescription: 'Escolha qual parâmetro recebe +3:',
+                    options: paramOptions(card, 3),
+                  },
+                ],
+              },
+              { id: 'skip', label: 'Não ativar', actions: [] },
+            ],
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: 'Descarta 1 Wakutani Minami → +3 em 1 Parâmetro',
+      };
+
+    case 'HV-PR-101': // This Feeling of Being Fussed Over That I'd Forgotten...!! [Attack] Event
+      return {
+        triggers: ['ON_PLAY', 'ON_ATTACK'],
+        actions: [
+          { type: 'DRAW_CARDS', count: 1 },
+          {
+            type: 'IF_ZONE_CHAR_NAME',
+            zones: ['serve', 'receive', 'toss', 'attack', 'block0', 'block1', 'block2'],
+            names: ['Tsutomu Goshiki'],
+            actions: [
+              { type: 'MODIFY_POWER', stat: 'attack', amount: 1, note: card.name },
+            ],
+          },
+          {
+            type: 'IF_EVENT_COUNT_ACTIONS',
+            minCount: 8,
+            requireAllCharactersSchool: 'Pseudo-Youth',
+            actions: [
+              {
+                type: 'SELECT_FROM_EVENT_AREA',
+                minPick: 0,
+                maxPick: 1,
+                destination: 'hand',
+                filter: {
+                  cardType: 'Character',
+                  positions: ['Ball Boy'],
+                  label: 'Character Ball Boy',
+                },
+                promptTitle: `${card.name} — Recuperar Ball Boy da Área de Eventos`,
+              },
+            ],
+          },
+        ],
+        hasUnmappedLogic: false,
+        summary: 'Compra 1 + (+1 ATK Goshiki) + (All Pseudo-Youth & ≥8 Ev: até 1 Ball Boy da Event Area)',
+      };
+
     case 'HVBP-009': // Chikara Ennoshita (& HVBP2-008 Kuroo via aliasOf)
       return {
         triggers: ['ON_RECEIVE', 'ON_ATTACK'],

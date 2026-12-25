@@ -2063,6 +2063,7 @@ export function playCardFromHand(
         (tossBase === 'HV-P04-028' && enteredName === 'Kentaro Kyotani') ||
         (tossBase === 'HV-P04-034' && enteredName === 'Yudai Hyakuzawa') ||
         (tossBase === 'HV-P04-056' && enteredName === 'Tetsuro Kuroo') ||
+        (tossBase === 'HV-PR-098' && enteredName === 'Tsutomu Goshiki') ||
         (tossTopAtk.card.cardNo === 'HV-P01-019-EN' &&
           instance.card.stats.attack === 3) ||
         (tossTopAtk.card.cardNo === 'HV-P02-060-EN' &&

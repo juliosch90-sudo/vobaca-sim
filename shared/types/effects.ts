@@ -249,7 +249,15 @@ export type EffectAction =
       type: 'IF_EVENT_COUNT_ACTIONS';
       minCount?: number;
       maxCount?: number;
+      requireAllCharactersSchool?: string;
       actions: EffectAction[];
+    }
+  | {
+      type: 'MODIFY_POWER_PER_EVENT_DIV';
+      stat: PowerStatKey;
+      divisor: number;
+      amountPerStep: number;
+      note?: string;
     }
   | {
       type: 'IF_OPP_HAND_ACTIONS';

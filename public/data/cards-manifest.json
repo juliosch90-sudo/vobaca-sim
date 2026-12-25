@@ -1,7 +1,7 @@
 {
-  "version": "2026.12.20.738",
-  "updatedAt": "2026-12-20T02:56:40.628Z",
-  "totalCards": 738,
+  "version": "2026.12.24.745",
+  "updatedAt": "2026-12-25T01:19:00.706Z",
+  "totalCards": 745,
   "collections": [
     {
       "id": "en",
@@ -40,8 +40,8 @@
       "label": "HV-PR Promos (JP)",
       "file": "cards-pr-jp.json",
       "language": "jp",
-      "count": 57,
-      "uniqueBaseCount": 53
+      "count": 64,
+      "uniqueBaseCount": 59
     },
     {
       "id": "hvbp",
