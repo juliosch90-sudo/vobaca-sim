@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { X } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 import { CardZoomSidebar } from './CardZoomSidebar';
 
@@ -6,6 +7,13 @@ export function DatabaseView() {
   const cards = useGameStore((s) => s.cards);
   const setHoveredCard = useGameStore((s) => s.setHoveredCard);
   const openZoomModal = useGameStore((s) => s.openZoomModal);
+  const databaseCardIdFilter = useGameStore((s) => s.databaseCardIdFilter);
+  const databaseCardIdFilterLabel = useGameStore(
+    (s) => s.databaseCardIdFilterLabel
+  );
+  const clearDatabaseCardIdFilter = useGameStore(
+    (s) => s.clearDatabaseCardIdFilter
+  );
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSet, setSelectedSet] = useState('ALL');
@@ -29,10 +37,19 @@ export function DatabaseView() {
     return Array.from(tokens).sort();
   }, [cards]);
 
+  const activeIdSet = useMemo(
+    () =>
+      databaseCardIdFilter && databaseCardIdFilter.length > 0
+        ? new Set(databaseCardIdFilter)
+        : null,
+    [databaseCardIdFilter]
+  );
+
   const filteredCards = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return cards.filter((card) => {
-      if (!showParallels && card.isParallel) return false;
+      if (activeIdSet && !activeIdSet.has(card.id)) return false;
+      if (!activeIdSet && !showParallels && card.isParallel) return false;
       if (selectedSet !== 'ALL' && card.set !== selectedSet) return false;
       if (selectedType !== 'ALL' && card.cardType !== selectedType) return false;
       if (selectedSchool !== 'ALL') {
@@ -54,6 +71,7 @@ export function DatabaseView() {
     });
   }, [
     cards,
+    activeIdSet,
     searchQuery,
     selectedSet,
     selectedType,
@@ -116,10 +134,38 @@ export function DatabaseView() {
               />
             </label>
           </div>
-          <div className="mt-2 text-[11px] text-slate-400">
-            Mostrando{' '}
-            <strong className="text-orange-400">{filteredCards.length}</strong> /{' '}
-            {cards.length} cartas — Clique ou botão direito para ampliar no centro
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+            <div>
+              Mostrando{' '}
+              <strong
+                data-testid="database-filtered-count"
+                className="text-orange-400"
+              >
+                {filteredCards.length}
+              </strong>{' '}
+              / {cards.length} cartas — Clique ou botão direito para ampliar no
+              centro
+            </div>
+            {activeIdSet && (
+              <div
+                data-testid="database-card-id-filter-chip"
+                className="inline-flex items-center gap-2 rounded border border-orange-500/45 bg-orange-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-orange-200"
+              >
+                <span>
+                  Filtro: {databaseCardIdFilterLabel ?? 'Cartas selecionadas'} (
+                  {activeIdSet.size})
+                </span>
+                <button
+                  type="button"
+                  data-testid="clear-card-id-filter-btn"
+                  onClick={clearDatabaseCardIdFilter}
+                  className="inline-flex items-center gap-1 rounded bg-orange-500/20 px-1.5 py-0.5 text-[10px] font-bold text-orange-100 transition hover:bg-orange-500/35"
+                >
+                  <X className="h-3 w-3" strokeWidth={1.75} />
+                  <span>Limpar filtro ({cards.length})</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

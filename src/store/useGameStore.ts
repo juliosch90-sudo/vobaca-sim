@@ -114,6 +114,10 @@ const INITIAL_DECKS: DeckList[] = [...PREBUILT_DECKS, ...loadCustomDecks()];
 interface GameStore {
   activeTab: AppTab;
   setActiveTab: (tab: AppTab) => void;
+  databaseCardIdFilter: string[] | null;
+  databaseCardIdFilterLabel: string | null;
+  openDatabaseWithCardIds: (cardIds: string[], label?: string) => void;
+  clearDatabaseCardIdFilter: () => void;
 
   cards: Card[];
   cardMap: Map<string, Card>;
@@ -217,6 +221,19 @@ interface GameStore {
 export const useGameStore = create<GameStore>((set, get) => ({
   activeTab: 'HOME',
   setActiveTab: (activeTab) => set({ activeTab }),
+  databaseCardIdFilter: null,
+  databaseCardIdFilterLabel: null,
+  openDatabaseWithCardIds: (cardIds, label) =>
+    set({
+      databaseCardIdFilter: cardIds.length > 0 ? [...cardIds] : null,
+      databaseCardIdFilterLabel: label ?? null,
+      activeTab: 'DATABASE',
+    }),
+  clearDatabaseCardIdFilter: () =>
+    set({
+      databaseCardIdFilter: null,
+      databaseCardIdFilterLabel: null,
+    }),
 
   cards: EMPTY_CARDS,
   cardMap: EMPTY_CARD_MAP,

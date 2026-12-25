@@ -6,6 +6,7 @@ import {
   type ComponentType,
   type SVGProps,
 } from 'react';
+import { X } from 'lucide-react';
 import { DECK_SIZE, validateDeck } from '../../shared/engine/deckValidator.js';
 import {
   getManualSkillCardsInDeck,
@@ -18,6 +19,14 @@ import {
   useServerStats,
   type ServerStatsStatus,
 } from '../hooks/useServerStats';
+import {
+  fetchNewsFeed,
+  getDismissedNewsVersion,
+  getSeenNewsVersion,
+  setDismissedNewsVersion,
+  setSeenNewsVersion,
+  type NewsFeed,
+} from '../services/newsFeed';
 import {
   PUBLIC_ROOM_TAGS,
   type PublicRoomTag,
@@ -46,6 +55,7 @@ import {
   SwordsIcon,
   VolleyballIcon,
 } from './LobbyIcons';
+import { NewsModal } from './NewsModal';
 import { SchoolEmblem } from './SchoolEmblem';
 
 function formatPublicStatsSummary(
@@ -247,9 +257,9 @@ function DeckSelectorColumn({
     deckGroup === 'meta' ? metaDecks : [...starterDecks, ...customDecks];
 
   return (
-    <div className="flex flex-col rounded-md border border-white/[0.08] bg-[#14171f]/95 p-3">
+    <div className="flex flex-col rounded-md border border-white/[0.08] bg-[#14171f]/95 p-2.5">
       {/* Perfectly aligned horizontal header */}
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-2">
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-1.5">
         <div className="flex min-w-0 items-center gap-2">
           <h3 className="font-display truncate text-[15px] font-bold uppercase tracking-wider text-white">
             {title}
@@ -276,7 +286,7 @@ function DeckSelectorColumn({
       </div>
 
       {/* Compact Preset Group Tabs: STARTERS (4) / META 4弾 (5) */}
-      <div className="mb-2 flex items-center justify-between gap-2">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
         <div className="inline-flex rounded border border-white/[0.08] bg-[#0d0f14] p-0.5">
           <button
             type="button"
@@ -312,7 +322,7 @@ function DeckSelectorColumn({
       </div>
 
       {/* 2x2 Grid of clean editorial deck cards */}
-      <div className="grid max-h-[196px] grid-cols-1 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-2">
+      <div className="grid max-h-[172px] grid-cols-1 gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-2">
         {visibleDecks.map((deck) => {
           const val = validateDeck(deck.entries, cardMap);
           const { coverImage, setLabel, displayName } = getDeckDisplayInfo(
@@ -342,7 +352,7 @@ function DeckSelectorColumn({
                   ? `0 0 0 1px ${theme.primary}, 0 6px 20px -6px ${theme.glow}`
                   : undefined,
               }}
-              className={`group relative flex min-h-[84px] cursor-pointer items-center gap-2.5 overflow-hidden rounded border p-2 text-left transition ${
+              className={`group relative flex min-h-[76px] cursor-pointer items-center gap-2.5 overflow-hidden rounded border p-1.5 text-left transition ${
                 isSelected
                   ? 'bg-[#1a1f2b]'
                   : 'border-white/[0.08] bg-[#10131a] hover:border-white/20 hover:bg-[#171b24]'
@@ -365,7 +375,7 @@ function DeckSelectorColumn({
               </span>
 
               {/* Sharp real .webp card cover */}
-              <div className="relative ml-1 h-[66px] w-[47px] shrink-0 overflow-hidden rounded border border-white/15 bg-[#0d0f14]">
+              <div className="relative ml-1 h-[60px] w-[43px] shrink-0 overflow-hidden rounded border border-white/15 bg-[#0d0f14]">
                 {coverImage ? (
                   <img
                     src={coverImage}
@@ -468,6 +478,9 @@ export function HomeLobbyView() {
   const setActiveTab = useGameStore((s) => s.setActiveTab);
   const startNewMatch = useGameStore((s) => s.startNewMatch);
   const exitMatchToLobby = useGameStore((s) => s.exitMatchToLobby);
+  const openDatabaseWithCardIds = useGameStore(
+    (s) => s.openDatabaseWithCardIds
+  );
   const connectOnlineServer = useGameStore((s) => s.connectOnlineServer);
   const createOnlineRoom = useGameStore((s) => s.createOnlineRoom);
   const cancelOnlineRoom = useGameStore((s) => s.cancelOnlineRoom);
@@ -493,6 +506,44 @@ export function HomeLobbyView() {
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [clockNow, setClockNow] = useState<number>(() => Date.now());
+
+  const [news, setNews] = useState<NewsFeed | null>(null);
+  const [newsModalOpen, setNewsModalOpen] = useState(false);
+  const [dismissedNewsVersion, setDismissedNewsVersionState] = useState<
+    string | null
+  >(() => getDismissedNewsVersion());
+  const [seenNewsVersion, setSeenNewsVersionState] = useState<string | null>(
+    () => getSeenNewsVersion()
+  );
+
+  useEffect(() => {
+    let active = true;
+    void fetchNewsFeed().then((loaded) => {
+      if (active && loaded) {
+        setNews(loaded);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const showUpdateStrip =
+    news !== null && dismissedNewsVersion !== news.version;
+  const hasUnreadNews = news !== null && seenNewsVersion !== news.version;
+
+  const handleOpenNewsModal = () => {
+    if (!news) return;
+    setNewsModalOpen(true);
+    setSeenNewsVersion(news.version);
+    setSeenNewsVersionState(news.version);
+  };
+
+  const handleDismissUpdateStrip = () => {
+    if (!news) return;
+    setDismissedNewsVersion(news.version);
+    setDismissedNewsVersionState(news.version);
+  };
 
   const { stats: serverStats, status: serverStatsStatus } = useServerStats(true);
   const statsDisplay = formatPublicStatsSummary(serverStats, serverStatsStatus);
@@ -746,7 +797,7 @@ export function HomeLobbyView() {
         </svg>
       </div>
 
-      <div className="relative mx-auto flex max-w-[1220px] flex-col gap-3 px-4 pb-16 pt-3 sm:pb-3">
+      <div className="relative mx-auto flex max-w-[1220px] flex-col gap-2 px-4 pb-16 pt-2.5 sm:pb-2.5">
         {/* Active match resume banner (if user clicked Lobby while match exists) */}
         {game && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-500/35 bg-emerald-950/35 px-3.5 py-2 text-xs">
@@ -778,27 +829,46 @@ export function HomeLobbyView() {
 
         {/* 1. Compact Editorial Hero Banner with Real .webp Diagonal Key Visual */}
         <section className="relative overflow-hidden rounded-md border border-white/[0.08] bg-[#14171f]">
-          <div className="grid min-h-[154px] grid-cols-1 md:grid-cols-[minmax(0,1fr)_440px] lg:grid-cols-[minmax(0,1fr)_520px]">
+          <div className="grid min-h-[134px] grid-cols-1 md:grid-cols-[minmax(0,1fr)_440px] lg:grid-cols-[minmax(0,1fr)_520px]">
             {/* Left content */}
-            <div className="relative z-10 flex flex-col justify-center px-5 py-3.5">
-              <h2 className="font-display text-[32px] font-extrabold italic leading-none tracking-wide text-white sm:text-[36px]">
+            <div className="relative z-10 flex flex-col justify-center px-5 py-2.5">
+              <h2 className="font-display text-[30px] font-extrabold italic leading-none tracking-wide text-white sm:text-[34px]">
                 VOBACA!! <span className="text-orange-500">BREAK</span>
               </h2>
               <p className="mt-1 text-xs font-medium text-slate-300 sm:text-[13px]">
                 Duelos táticos de vôlei — escolha seu colégio e entre em quadra.
               </p>
 
-              {/* Single dynamic catalog badge */}
-              <div className="mt-2">
-                <span
+              {/* Single dynamic catalog badge (clickable to open Novidades & Roadmap) */}
+              <div className="mt-1.5">
+                <button
+                  type="button"
                   data-testid="lobby-catalog-count-badge"
-                  className="font-display inline-flex items-center rounded border border-white/[0.1] bg-[#0d0f14] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-200"
+                  onClick={handleOpenNewsModal}
+                  disabled={!news}
+                  title={
+                    news
+                      ? 'Abrir Novidades & Roadmap'
+                      : undefined
+                  }
+                  className={`font-display inline-flex items-center gap-1.5 rounded border border-white/[0.1] bg-[#0d0f14] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-200 transition ${
+                    news
+                      ? 'cursor-pointer hover:border-orange-500/45 hover:text-white'
+                      : 'cursor-default'
+                  }`}
                 >
-                  {catalogBadgeText}
-                </span>
+                  {hasUnreadNews && (
+                    <span
+                      data-testid="news-unread-dot"
+                      aria-label="Novidades não lidas"
+                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-500"
+                    />
+                  )}
+                  <span>{catalogBadgeText}</span>
+                </button>
               </div>
 
-              <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="mt-2 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setActiveTab('DECKBUILDER')}
@@ -867,8 +937,70 @@ export function HomeLobbyView() {
           </div>
         </section>
 
+        {/* 1.5. Compact Update Strip (fed by public/data/news.json) */}
+        {showUpdateStrip && news && (
+          <section
+            data-testid="lobby-update-strip"
+            aria-label="Novidades e próximas coleções"
+            className="flex flex-col gap-1.5 rounded border border-[#2f3746] border-l-2 border-l-[#f97316] bg-[#181c23] px-3 py-1.5 text-xs md:min-h-[38px] md:flex-row md:items-center md:justify-between md:gap-3"
+          >
+            <div className="flex min-w-0 flex-1 flex-col gap-1 lg:flex-row lg:items-center lg:gap-2.5">
+              {/* Latest update */}
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="font-display shrink-0 rounded bg-orange-500/20 px-1.5 py-0.5 text-[10px] font-extrabold uppercase leading-none tracking-[0.12em] text-orange-300 ring-1 ring-orange-500/40">
+                  {news.strip.latestTag}
+                </span>
+                <p className="min-w-0 truncate text-[11px] font-medium text-slate-200">
+                  <span className="font-semibold text-white">
+                    {news.strip.latestDate}
+                  </span>
+                  <span className="mx-1 text-slate-500">—</span>
+                  <span>{news.strip.latestText}</span>
+                </p>
+              </div>
+
+              {/* Subtle vertical divider */}
+              <span
+                aria-hidden="true"
+                className="hidden h-3.5 w-px shrink-0 bg-white/[0.14] lg:block"
+              />
+
+              {/* Upcoming release */}
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="font-display shrink-0 rounded bg-slate-600/35 px-1.5 py-0.5 text-[10px] font-extrabold uppercase leading-none tracking-[0.12em] text-sky-200 ring-1 ring-slate-400/30">
+                  {news.strip.upcomingTag}
+                </span>
+                <p className="min-w-0 truncate text-[11px] font-medium text-slate-300">
+                  {news.strip.upcomingText}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center justify-end gap-1.5">
+              <button
+                type="button"
+                data-testid="news-open-modal-btn"
+                onClick={handleOpenNewsModal}
+                className="rounded border border-white/[0.15] bg-[#0d0f14]/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-200 transition hover:border-orange-500/60 hover:text-white"
+              >
+                Ver notas
+              </button>
+              <button
+                type="button"
+                data-testid="news-dismiss-strip-btn"
+                aria-label="Dispensar faixa de novidades"
+                title="Dispensar faixa"
+                onClick={handleDismissUpdateStrip}
+                className="flex h-6 w-6 items-center justify-center rounded border border-transparent text-slate-400 transition hover:border-white/[0.12] hover:bg-white/[0.05] hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+            </div>
+          </section>
+        )}
+
         {/* 2. Compact 3-Mode Selector Row */}
-        <section className="grid gap-2.5 md:grid-cols-3">
+        <section className="grid gap-2 md:grid-cols-3">
           {modeCards.map((card) => {
             const active = lobbyMode === card.id;
             const Icon = card.icon;
@@ -878,7 +1010,7 @@ export function HomeLobbyView() {
                 type="button"
                 data-testid={`mode-card-${card.id}`}
                 onClick={() => handleSelectLobbyMode(card.id)}
-                className={`group relative flex flex-col justify-start overflow-hidden rounded-md border px-3.5 py-2.5 text-left transition ${
+                className={`group relative flex flex-col justify-start overflow-hidden rounded-md border px-3 py-2 text-left transition ${
                   active
                     ? 'border-orange-500/70 bg-gradient-to-r from-orange-500/[0.11] via-[#18171c] to-[#14171f]'
                     : 'border-white/[0.08] bg-[#14171f]/90 hover:border-white/20 hover:bg-[#181c26]'
@@ -1462,7 +1594,7 @@ export function HomeLobbyView() {
         ) : (
           <>
             {/* Two Aligned Deck Columns */}
-            <section className="grid gap-3 lg:grid-cols-2">
+            <section className="grid gap-2.5 lg:grid-cols-2">
               <DeckSelectorColumn
                 title="SEU DECK (JOGADOR 1)"
                 selectedDeckId={p1Deck.id}
@@ -1501,7 +1633,7 @@ export function HomeLobbyView() {
             {/* 4. Bottom Matchup VS Bar (above the fold at 1280x720) */}
             <section
               data-testid="lobby-matchup-bar"
-              className="rounded-md border border-white/[0.08] bg-[#14171f]/95 px-4 py-2.5"
+              className="rounded-md border border-white/[0.08] bg-[#14171f]/95 px-4 py-2"
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 {/* Left: Selected Duel Thumbnails + Exact School Kanji */}
@@ -1654,7 +1786,7 @@ export function HomeLobbyView() {
                     data-testid="start-match-btn"
                     disabled={!canStartLocalOrBot}
                     onClick={handleStartMatch}
-                    className="clip-slant-both font-display inline-flex items-center gap-2 bg-orange-500 px-8 py-2.5 text-xl font-extrabold uppercase italic tracking-wider text-slate-950 transition hover:bg-orange-400 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="clip-slant-both font-display inline-flex items-center gap-2 bg-orange-500 px-8 py-2 text-xl font-extrabold uppercase italic tracking-wider text-slate-950 transition hover:bg-orange-400 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <span>JOGAR</span>
                     <ArrowRightIcon className="h-4 w-4 stroke-[2.5]" />
@@ -1679,6 +1811,15 @@ export function HomeLobbyView() {
           </>
         )}
       </div>
+
+      <NewsModal
+        open={newsModalOpen}
+        news={news}
+        onClose={() => setNewsModalOpen(false)}
+        onExploreCards={(cardIds, label) => {
+          openDatabaseWithCardIds(cardIds, label);
+        }}
+      />
     </div>
   );
 }

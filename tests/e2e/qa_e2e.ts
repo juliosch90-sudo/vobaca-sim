@@ -943,6 +943,128 @@ async function run() {
     passedChecks++;
 
     // =========================================================================
+    // 6. UPDATE STRIP, MODAL NOVIDADES & ROADMAP, FILTRO DE CARTAS & DISMISS
+    // =========================================================================
+    {
+      const newsViewports = [
+        { name: '1280x720', width: 1280, height: 720 },
+        { name: '390x844', width: 390, height: 844 },
+        { name: '844x390', width: 844, height: 390 },
+        { name: '768x1024', width: 768, height: 1024 },
+      ];
+      for (const vp of newsViewports) {
+        const nCtx = await browser.newContext({
+          viewport: { width: vp.width, height: vp.height },
+        });
+        const nPage = await nCtx.newPage();
+        const nTel = attachTelemetry(nPage, `News-${vp.name}`);
+        allTelemetries.push(nTel);
+
+        await nPage.goto(baseUrl, { waitUntil: 'networkidle' });
+        await nPage.waitForSelector('[data-testid="lobby-update-strip"]', {
+          timeout: 10000,
+        });
+        await nPage.waitForSelector('[data-testid="start-match-btn"]', {
+          timeout: 10000,
+        });
+
+        const layout = await nPage.evaluate(() => {
+          const overflow =
+            document.documentElement.scrollWidth - window.innerWidth;
+          const btn = document.querySelector('[data-testid="start-match-btn"]');
+          const rect = btn?.getBoundingClientRect();
+          return {
+            overflow,
+            btnTop: rect ? Math.round(rect.top) : -1,
+            btnBottom: rect ? Math.round(rect.bottom) : 9999,
+            vh: window.innerHeight,
+          };
+        });
+        assert(
+          layout.overflow <= 1,
+          `Update Strip causou overflow horizontal em ${vp.name}: ${JSON.stringify(layout)}`
+        );
+        if (vp.name === '1280x720') {
+          assert(
+            layout.btnTop >= 0 && layout.btnBottom <= layout.vh,
+            `Botão JOGAR → deveria caber 100% no viewport 1280×720 sem scroll: ${JSON.stringify(layout)}`
+          );
+
+          // Open modal via "Ver notas", verify Esc closes
+          await nPage.locator('[data-testid="news-open-modal-btn"]').click();
+          await nPage.waitForSelector('[data-testid="news-modal"]', {
+            timeout: 5000,
+          });
+          await nPage.keyboard.press('Escape');
+          await nPage.waitForSelector('[data-testid="news-modal"]', {
+            state: 'detached',
+            timeout: 5000,
+          });
+
+          // Reopen via "Ver notas" -> click "Explorar cartas novas" -> 7 cards -> clear back to full catalog
+          await nPage.locator('[data-testid="news-open-modal-btn"]').click();
+          await nPage.waitForSelector('[data-testid="news-explore-cards-btn"]', {
+            timeout: 5000,
+          });
+          await nPage.locator('[data-testid="news-explore-cards-btn"]').click();
+          await nPage.waitForSelector('[data-testid="database-card-id-filter-chip"]', {
+            timeout: 5000,
+          });
+          const filteredCount = (
+            await nPage.locator('[data-testid="database-filtered-count"]').innerText()
+          ).trim();
+          assert(
+            filteredCount === '7',
+            `Explorar cartas novas deveria filtrar exatamente 7 cartas (atual: ${filteredCount})`
+          );
+          await nPage.locator('[data-testid="clear-card-id-filter-btn"]').click();
+          await nPage.waitForSelector('[data-testid="database-card-id-filter-chip"]', {
+            state: 'detached',
+            timeout: 5000,
+          });
+          const restoredCount = Number(
+            (
+              await nPage.locator('[data-testid="database-filtered-count"]').innerText()
+            ).trim()
+          );
+          assert(
+            restoredCount >= 745,
+            `Limpar filtro deveria restaurar o catálogo completo (atual: ${restoredCount})`
+          );
+
+          // Return to Lobby -> dismiss strip with X -> reload -> strip stays hidden -> hero badge reopens modal
+          await nPage.locator('[data-testid="nav-tab-HOME"]').click();
+          await nPage.waitForSelector('[data-testid="news-dismiss-strip-btn"]', {
+            timeout: 5000,
+          });
+          await nPage.locator('[data-testid="news-dismiss-strip-btn"]').click();
+          await nPage.waitForSelector('[data-testid="lobby-update-strip"]', {
+            state: 'detached',
+            timeout: 5000,
+          });
+          await nPage.reload({ waitUntil: 'networkidle' });
+          await nPage.waitForSelector('[data-testid="lobby-catalog-count-badge"]', {
+            timeout: 10000,
+          });
+          await nPage.waitForTimeout(350);
+          assert(
+            (await nPage.locator('[data-testid="lobby-update-strip"]').count()) === 0,
+            'Faixa de novidades dispensada com X deveria permanecer oculta após reload'
+          );
+          await nPage.locator('[data-testid="lobby-catalog-count-badge"]').click();
+          await nPage.waitForSelector('[data-testid="news-modal"]', {
+            timeout: 5000,
+          });
+        }
+        await nCtx.close();
+      }
+      console.log(
+        '[E2E] ✔ 6. Update Strip + Modal Novidades & Roadmap + filtro 7 cartas + dismiss persistente validados (1280×720 sem scroll, 390×844, 844×390, 768×1024)'
+      );
+      passedChecks++;
+    }
+
+    // =========================================================================
     // GLOBAL ZERO-ERROR CHECK (CONSOLE, PAGEERROR, HTTP >= 400)
     // =========================================================================
     const allConsoleErrors = allTelemetries.flatMap((t) => t.consoleErrors);
@@ -963,7 +1085,7 @@ async function run() {
     );
 
     console.log(
-      `\n============================================================\nE2E COMPLETO: ${passedChecks}/5 suítes aprovadas | 0 console errors | 0 pageerrors | 0 HTTP>=400\n============================================================`
+      `\n============================================================\nE2E COMPLETO: ${passedChecks}/6 suítes aprovadas | 0 console errors | 0 pageerrors | 0 HTTP>=400\n============================================================`
     );
   } finally {
     await browser.close();

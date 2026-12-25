@@ -1,0 +1,53 @@
+{
+  "version": "2026-12-25.1",
+  "strip": {
+    "latestTag": "NOVO",
+    "latestDate": "18/12",
+    "latestText": "7 novas promos JP (HV-PR-097..101 e 106) e 5 decks META 4弾 · validadas em PvP e Bot",
+    "upcomingTag": "PRÓXIMA",
+    "upcomingText": "HV-P05: Riku vs Sora (27/02/2027) · +100 cartas"
+  },
+  "highlights": [
+    {
+      "id": "pr-2026-12-18",
+      "date": "18/12/2026",
+      "title": "Promo Pack Vol. 4 e livro de 1 ano",
+      "description": "7 novas entradas JP (HV-PR-097 P/PR, HV-PR-098, HV-PR-099, HV-PR-100, HV-PR-101 como Event e HV-PR-106 como alias de HV-PR-003-EN), 100% automatizadas e validadas em PvP e Bot.",
+      "cardIds": [
+        "HV-PR-097",
+        "HV-PR-097-PR",
+        "HV-PR-098",
+        "HV-PR-099",
+        "HV-PR-100",
+        "HV-PR-101",
+        "HV-PR-106"
+      ]
+    },
+    {
+      "id": "meta-4dan-decks",
+      "date": "2026",
+      "title": "Catálogo META 4弾 (Vobaca-1 GP 2026)",
+      "description": "5 decks competitivos prontos no Lobby (META-NEKOMA, META-SEIJOH, META-KARASUNO, META-YOUTH e META-FUKURODANI) com botão para copiar ao Deckbuilder."
+    },
+    {
+      "id": "ui-engine-fixes",
+      "date": "2026",
+      "title": "Correções de interface e motor",
+      "description": "Responsividade mobile/tablet na Base de Cartas e no Deckbuilder, seleção real em HV-P02-089-EN / HV-PR-029-EN e validação Zod em PT-BR no servidor."
+    }
+  ],
+  "roadmap": [
+    {
+      "id": "hv-p05-riku-vs-sora",
+      "title": "HV-P05: Riku vs Sora (陸VS空)",
+      "eta": "Previsão: 27/02/2027 (Japão)",
+      "description": "+100 cartas com foco em Nekoma, Fukurodani, Nohebi e Itachiyama (incluindo artes especiais e 極バボ serializadas). Ainda sem prévias oficiais reveladas."
+    },
+    {
+      "id": "en-line-status",
+      "title": "Linha internacional (EN)",
+      "eta": "Atualizada em 18/12/2026",
+      "description": "Atualizada com HV-P02-EN, HV-D03-EN e promos HV-PR-EN. Sem data oficial anunciada para HV-P03-EN, HV-P04-EN ou HV-D04-EN."
+    }
+  ]
+}
